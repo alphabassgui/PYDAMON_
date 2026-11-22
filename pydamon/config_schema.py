@@ -110,6 +110,12 @@ class HudCfg(_StrictModel):
     corner_bracket_len: int = Field(gt=0)
 
 
+class DisplayCfg(_StrictModel):
+    window_title: str = Field(min_length=1)
+    quit_key: str = Field(min_length=1, max_length=1)
+    show_fps: bool
+
+
 class AppConfig(_StrictModel):
     detection: DetectionCfg
     keypoints: KeypointsCfg
@@ -122,6 +128,7 @@ class AppConfig(_StrictModel):
     inference: InferenceCfg
     ingestion: IngestionCfg
     hud: HudCfg
+    display: DisplayCfg
 
 
 def load_config(path: str | Path) -> AppConfig:

@@ -49,3 +49,7 @@ hud:
   line_thickness: 2
   font_scale: 0.5
   corner_bracket_len: 20
+display:
+  window_title: "PYDAMON_"
+  quit_key: "q"
+  show_fps: true
