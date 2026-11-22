@@ -61,9 +61,14 @@ def test_accumulation_at_full_signal_crosses_thresholds_on_schedule(cfg: AppConf
 
 def test_accumulation_at_moderate_signal_crosses_thresholds_on_schedule(cfg: AppConfig) -> None:
     # I ≈ 0.85 → alpha*I = 23.8. REVIEW at 35/23.8 ≈ 1.47s, CHEATING at 75/23.8 ≈ 3.15s.
-    # d_norm derived from I = 1 - 0.5*d/0.85 = 0.85 → d = 0.255.
+    # Invert I = 1 - 0.5*d/tau_prox for I=0.85, using the engine's actual
+    # tau_prox so this stays correct whatever the calibration value is.
+    target_i = 0.85
+    d_for_target = 2.0 * cfg.spatial.tau_prox * (1.0 - target_i)
     engine = _engine(cfg)
-    snaps = _run_for(engine, seconds=4.0, signal=PhoneSignal(d_norm=0.255, c_phone=1.0))
+    snaps = _run_for(
+        engine, seconds=4.0, signal=PhoneSignal(d_norm=d_for_target, c_phone=1.0)
+    )
     first_review = next(i for i, s in enumerate(snaps) if s.state == "REVIEW")
     first_cheat = next(i for i, s in enumerate(snaps) if s.state == "CHEATING_RISK")
     assert math.isclose((first_review + 1) * DT, 35.0 / 23.8, abs_tol=TOL_S)

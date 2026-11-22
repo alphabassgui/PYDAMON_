@@ -39,6 +39,19 @@ class TrackedPerson:
     score: float
 
 
+@dataclass(slots=True, frozen=True)
+class TrackedObjects:
+    """Everything the single object-model pass yields for one frame.
+
+    Persons carry stable ByteTrack IDs; phones are plain detections (we do
+    not need an ID for a phone — it is attributed to a wrist downstream).
+    """
+
+    people: list[TrackedPerson]
+    phone_boxes: np.ndarray  # (Nph, 4) xyxy
+    phone_scores: np.ndarray  # (Nph,)
+
+
 def iou_xyxy(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     """Intersection-over-union of two axis-aligned boxes in ``(x1,y1,x2,y2)``.
 
@@ -216,8 +229,14 @@ class PersonTracker:
         self._detector = detector
         self._cfg = cfg
 
-    def track(self, frame: np.ndarray) -> list[TrackedPerson]:
-        """Run person detection + ByteTrack on one frame, persisting IDs."""
+    def track(self, frame: np.ndarray) -> TrackedObjects:
+        """Detect persons + phones and run ByteTrack in a single forward pass.
+
+        One ``model.track`` call on the object model yields both classes, so
+        we never run the object model twice per frame and never thrash the
+        predictor by alternating ``track``/``predict``. Phones are returned as
+        plain boxes; only persons keep their ByteTrack IDs.
+        """
         model = self._detector.object_model
         results = model.track(
             source=frame,
@@ -226,30 +245,56 @@ class PersonTracker:
             device=self._detector.device,
             persist=True,
             tracker="bytetrack.yaml",
-            classes=[self._cfg.detection.person_class_id],
+            classes=[
+                self._cfg.detection.person_class_id,
+                self._cfg.detection.phone_class_id,
+            ],
             verbose=False,
+            **self._detector.precision_kwargs(),
         )
-        return _unpack_tracks(results)
+        return _split_tracked(
+            results,
+            person_cls=self._cfg.detection.person_class_id,
+            phone_cls=self._cfg.detection.phone_class_id,
+        )
 
 
-def _unpack_tracks(results: Any) -> list[TrackedPerson]:
+def _split_tracked(results: Any, *, person_cls: int, phone_cls: int) -> TrackedObjects:
+    """Split one tracked frame into ID'd persons and plain phone detections."""
+    empty_boxes = np.zeros((0, 4), dtype=np.float64)
+    empty_scores = np.zeros((0,), dtype=np.float64)
     seq = list(results)
     if not seq:
-        return []
+        return TrackedObjects([], empty_boxes, empty_scores)
     res = seq[0]
     boxes = getattr(res, "boxes", None)
-    if boxes is None or boxes.id is None or len(boxes) == 0:
-        return []
+    if boxes is None or boxes.xyxy is None or len(boxes) == 0:
+        return TrackedObjects([], empty_boxes, empty_scores)
+
     xyxy = np.asarray(boxes.xyxy.cpu().numpy(), dtype=np.float64)
     scores = np.asarray(boxes.conf.cpu().numpy(), dtype=np.float64)
-    ids = np.asarray(boxes.id.cpu().numpy(), dtype=np.int64)
-    out: list[TrackedPerson] = []
+    cls = np.asarray(boxes.cls.cpu().numpy(), dtype=np.int64)
+    ids = None if boxes.id is None else np.asarray(boxes.id.cpu().numpy(), dtype=np.int64)
+
+    people: list[TrackedPerson] = []
+    phone_rows: list[int] = []
     for i in range(xyxy.shape[0]):
-        bb: BBox = (
-            float(xyxy[i, 0]),
-            float(xyxy[i, 1]),
-            float(xyxy[i, 2]),
-            float(xyxy[i, 3]),
-        )
-        out.append(TrackedPerson(track_id=int(ids[i]), bbox=bb, score=float(scores[i])))
-    return out
+        c = int(cls[i])
+        if c == person_cls:
+            if ids is None:  # no track IDs this frame → skip (need stable IDs)
+                continue
+            bb: BBox = (
+                float(xyxy[i, 0]),
+                float(xyxy[i, 1]),
+                float(xyxy[i, 2]),
+                float(xyxy[i, 3]),
+            )
+            people.append(
+                TrackedPerson(track_id=int(ids[i]), bbox=bb, score=float(scores[i]))
+            )
+        elif c == phone_cls:
+            phone_rows.append(i)
+
+    phone_boxes = xyxy[phone_rows] if phone_rows else empty_boxes
+    phone_scores = scores[phone_rows] if phone_rows else empty_scores
+    return TrackedObjects(people=people, phone_boxes=phone_boxes, phone_scores=phone_scores)
