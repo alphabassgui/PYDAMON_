@@ -74,6 +74,13 @@ class EvidenceCfg(_StrictModel):
     log_on: list[StateName]
 
 
+class IngestionCfg(_StrictModel):
+    stale_timeout_s: float = Field(gt=0.0)
+    reconnect_backoff_base_s: float = Field(gt=0.0)
+    reconnect_backoff_max_s: float = Field(gt=0.0)
+    reconnect_backoff_factor: float = Field(gt=1.0)
+
+
 class AppConfig(_StrictModel):
     detection: DetectionCfg
     keypoints: KeypointsCfg
@@ -84,6 +91,7 @@ class AppConfig(_StrictModel):
     evidence: EvidenceCfg
     models: ModelsCfg
     inference: InferenceCfg
+    ingestion: IngestionCfg
 
 
 def load_config(path: str | Path) -> AppConfig:
