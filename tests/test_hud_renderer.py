@@ -165,7 +165,33 @@ def test_draw_student_tolerates_zero_conf_keypoints(
     kp = make_keypoints()  # all zero-conf
     ts = make_student(track_id=1, bbox=(50.0, 60.0, 200.0, 300.0), keypoints=kp)
     out = renderer.draw_student(frame, _status(1, "NORMAL", 0.0), ts)
-    assert out.sum() > 0  # brackets alone still paint pixels
+    assert out.sum() > 0  # the rounded box + ellipse still paint pixels
+
+
+def test_draw_student_paints_rounded_box_border_in_state_color(
+    renderer: HudRenderer, frame: np.ndarray
+) -> None:
+    kp = make_keypoints()  # no keypoints: only the box + ellipse are drawn
+    bbox = (100.0, 120.0, 260.0, 340.0)
+    ts = make_student(track_id=5, bbox=bbox, keypoints=kp)
+    renderer.draw_student(frame, _status(5, "REVIEW", 40.0), ts)
+    amber = np.array(renderer.state_color("REVIEW"), dtype=np.uint8)
+    x1, y1, x2, y2 = (int(v) for v in bbox)
+    # The top edge midpoint lies on the rounded-box border in the state color.
+    mid_x = (x1 + x2) // 2
+    assert np.any(np.all(frame[y1 - 1 : y1 + 2, mid_x] == amber, axis=-1))
+
+
+def test_draw_student_paints_ellipse_when_enabled(
+    cfg: AppConfig, frame: np.ndarray
+) -> None:
+    assert cfg.hud.draw_ellipse is True
+    renderer = HudRenderer(cfg.hud)
+    kp = make_keypoints()
+    ts = make_student(track_id=9, bbox=(100.0, 120.0, 260.0, 340.0), keypoints=kp)
+    renderer.draw_student(frame, _status(9, "NORMAL", 0.0), ts)
+    ellipse = np.array(tuple(cfg.hud.ellipse_color), dtype=np.uint8)
+    assert np.any(np.all(frame == ellipse, axis=-1))
 
 
 def test_cheating_student_paints_crimson_in_bbox(
@@ -218,8 +244,30 @@ def test_draw_phone_vector_with_phone_mutates(
 
 def test_draw_callout_mutates(renderer: HudRenderer, frame: np.ndarray) -> None:
     before_sum = int(frame.sum())
-    renderer.draw_callout(frame, _status(3, "REVIEW", 48.0), phone_conf=0.77)
+    ts = make_student(
+        track_id=3, bbox=(80.0, 200.0, 240.0, 400.0), keypoints=make_keypoints()
+    )
+    renderer.draw_callout(frame, _status(3, "REVIEW", 48.0), ts, phone_conf=0.77)
     assert int(frame.sum()) > before_sum
+
+
+def test_draw_callout_anchors_near_its_box(
+    renderer: HudRenderer, frame: np.ndarray
+) -> None:
+    # Two boxes far apart must produce callouts in their own column, not a
+    # single shared top-left panel.
+    ts_left = make_student(
+        track_id=1, bbox=(40.0, 220.0, 180.0, 400.0), keypoints=make_keypoints()
+    )
+    ts_right = make_student(
+        track_id=2, bbox=(440.0, 220.0, 600.0, 400.0), keypoints=make_keypoints()
+    )
+    renderer.draw_callout(frame, _status(1, "NORMAL", 5.0), ts_left)
+    renderer.draw_callout(frame, _status(2, "CHEATING_RISK", 90.0), ts_right)
+    left_cols = frame[:, 0:220].sum()
+    right_cols = frame[:, 420:FRAME_W].sum()
+    assert left_cols > 0
+    assert right_cols > 0
 
 
 # ----------------------------------------------------------- draw_status_bar

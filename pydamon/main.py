@@ -97,8 +97,43 @@ def _placeholder_frame(label: str) -> np.ndarray:
     return canvas
 
 
-def _waitkey_quit(cfg: AppConfig) -> bool:
-    return (cv2.waitKey(_WAITKEY_POLL_MS) & 0xFF) == ord(cfg.display.quit_key)
+class _Window:
+    """Owns the single cv2 display window and its keyboard controls.
+
+    Created with ``WINDOW_NORMAL`` so the frame scales to fill the window
+    (the old implicit auto-size window left the feed pinned small in a
+    corner on maximise). ``f`` toggles true fullscreen; ``q`` quits.
+    """
+
+    def __init__(self, cfg: AppConfig) -> None:
+        self._title = cfg.display.window_title
+        self._quit_key = ord(cfg.display.quit_key)
+        self._fullscreen_key = ord(cfg.display.fullscreen_key)
+        self._fullscreen = bool(cfg.display.start_fullscreen)
+
+    def create(self) -> None:
+        cv2.namedWindow(self._title, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+        self._apply_fullscreen()
+
+    def _apply_fullscreen(self) -> None:
+        prop = cv2.WINDOW_FULLSCREEN if self._fullscreen else cv2.WINDOW_NORMAL
+        cv2.setWindowProperty(self._title, cv2.WND_PROP_FULLSCREEN, prop)
+
+    def show(self, frame: np.ndarray) -> None:
+        cv2.imshow(self._title, frame)
+
+    def poll(self) -> bool:
+        """Pump the event loop for one key. Return True if quit was requested."""
+        key = cv2.waitKey(_WAITKEY_POLL_MS) & 0xFF
+        if key == self._quit_key:
+            return True
+        if key == self._fullscreen_key:
+            self._fullscreen = not self._fullscreen
+            self._apply_fullscreen()
+        return False
+
+    def destroy(self) -> None:
+        cv2.destroyAllWindows()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,6 +157,9 @@ def main(argv: list[str] | None = None) -> int:
         cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_prox
     )
     hud = HudRenderer(cfg.hud) if args.show_hud else None
+    window = _Window(cfg) if hud is not None else None
+    if window is not None:
+        window.create()
     pipeline = Pipeline(
         detector=detector,
         tracker=tracker,
@@ -140,10 +178,9 @@ def main(argv: list[str] | None = None) -> int:
                 status = reader.status
                 if status == "ENDED":
                     break
-                if hud is not None:
-                    canvas = _placeholder_frame(f"{status} :: {source}")
-                    cv2.imshow(cfg.display.window_title, canvas)
-                    if _waitkey_quit(cfg):
+                if window is not None:
+                    window.show(_placeholder_frame(f"{status} :: {source}"))
+                    if window.poll():
                         break
                 else:
                     time.sleep(_SIGNAL_LOST_SLEEP_S)
@@ -156,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             out = pipeline.step(frame, dt=dt, now=ts, frame_idx=frame_idx)
             frame_idx += 1
 
-            if hud is not None:
+            if hud is not None and window is not None:
                 fps_smoothed = _ema_fps(fps_smoothed, dt)
                 telemetry = _build_telemetry(str(source), fps_smoothed, out)
                 canvas = hud.render(
@@ -166,13 +203,16 @@ def main(argv: list[str] | None = None) -> int:
                     phone_by_track=out.phone_by_track,
                     telemetry=telemetry,
                 )
-                cv2.imshow(cfg.display.window_title, canvas)
-                if _waitkey_quit(cfg):
+                window.show(canvas)
+                if window.poll():
                     break
+    except KeyboardInterrupt:
+        # Ctrl+C is a normal operator exit — swallow the traceback.
+        pass
     finally:
         reader.stop()
-        if hud is not None:
-            cv2.destroyAllWindows()
+        if window is not None:
+            window.destroy()
 
     return 0
 

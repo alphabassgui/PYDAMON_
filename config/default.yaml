@@ -48,8 +48,13 @@ hud:
   panel_opacity: 0.75
   line_thickness: 2
   font_scale: 0.5
-  corner_bracket_len: 20
+  corner_radius: 18
+  draw_ellipse: true
+  ellipse_color: [248, 189, 56]
+  ellipse_thickness: 1
 display:
   window_title: "PYDAMON_"
   quit_key: "q"
+  fullscreen_key: "f"
+  start_fullscreen: false
   show_fps: true

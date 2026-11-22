@@ -46,10 +46,17 @@ _WRIST_GLOW_THICKNESS = 1
 _CALLOUT_PAD_X = 10
 _CALLOUT_PAD_Y = 8
 _CALLOUT_LINE_GAP = 6
+_CALLOUT_BOX_GAP = 6  # gap between the callout panel and the student box
 _STATUS_BAR_HEIGHT = 28
 _DASH_LEN_PX = 10
 _DASH_GAP_PX = 6
 _FONT_LINE_THICKNESS = 1
+
+# Upper-body ellipse geometry, expressed as fractions of the student bbox.
+# Centred on the upper third so it wraps head + shoulders, like the reference.
+_ELLIPSE_CENTRE_Y_FRAC = 0.32
+_ELLIPSE_HALF_W_FRAC = 0.55
+_ELLIPSE_HALF_H_FRAC = 0.30
 
 
 @dataclass(slots=True, frozen=True)
@@ -75,6 +82,36 @@ def _clamp_point(x: float, y: float, w: int, h: int) -> tuple[int, int]:
     xi = 0 if x < 0 else (w - 1 if x > w - 1 else int(x))
     yi = 0 if y < 0 else (h - 1 if y > h - 1 else int(y))
     return xi, yi
+
+
+def _draw_rounded_rect(
+    frame: np.ndarray,
+    p1: tuple[int, int],
+    p2: tuple[int, int],
+    color: tuple[int, int, int],
+    thickness: int,
+    radius: int,
+) -> None:
+    """Draw a rounded rectangle: four straight edges plus four quarter arcs."""
+    x1, y1 = p1
+    x2, y2 = p2
+    r = max(1, min(radius, (x2 - x1) // 2, (y2 - y1) // 2))
+    # Straight edges (inset by the corner radius).
+    cv2.line(frame, (x1 + r, y1), (x2 - r, y1), color, thickness, cv2.LINE_AA)
+    cv2.line(frame, (x1 + r, y2), (x2 - r, y2), color, thickness, cv2.LINE_AA)
+    cv2.line(frame, (x1, y1 + r), (x1, y2 - r), color, thickness, cv2.LINE_AA)
+    cv2.line(frame, (x2, y1 + r), (x2, y2 - r), color, thickness, cv2.LINE_AA)
+    # Corner arcs: (centre, axes, rotation, start, end).
+    corners = (
+        ((x1 + r, y1 + r), 180),
+        ((x2 - r, y1 + r), 270),
+        ((x2 - r, y2 - r), 0),
+        ((x1 + r, y2 - r), 90),
+    )
+    for centre, angle in corners:
+        cv2.ellipse(
+            frame, centre, (r, r), angle, 0, 90, color, thickness, cv2.LINE_AA
+        )
 
 
 def _draw_dashed_line(
@@ -115,7 +152,10 @@ class HudRenderer:
         self._font = font
         self._thickness = int(cfg.line_thickness)
         self._font_scale = float(cfg.font_scale)
-        self._bracket_len = int(cfg.corner_bracket_len)
+        self._corner_radius = int(cfg.corner_radius)
+        self._draw_ellipse = bool(cfg.draw_ellipse)
+        self._ellipse_color = _bgr(cfg.ellipse_color)
+        self._ellipse_thickness = int(cfg.ellipse_thickness)
         self._panel_opacity = float(cfg.panel_opacity)
 
         self._state_color: dict[State, tuple[int, int, int]] = {
@@ -150,19 +190,29 @@ class HudRenderer:
         x2, y2 = _clamp_point(x2f, y2f, w, h)
         if x2 <= x1 or y2 <= y1:
             return frame
-        blen = min(self._bracket_len, (x2 - x1) // 2, (y2 - y1) // 2)
-        blen = max(1, blen)
         t = self._thickness
 
-        # Four L-shaped brackets.
-        cv2.line(frame, (x1, y1), (x1 + blen, y1), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x1, y1), (x1, y1 + blen), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x2, y1), (x2 - blen, y1), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x2, y1), (x2, y1 + blen), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x1, y2), (x1 + blen, y2), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x1, y2), (x1, y2 - blen), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x2, y2), (x2 - blen, y2), color, t, cv2.LINE_AA)
-        cv2.line(frame, (x2, y2), (x2, y2 - blen), color, t, cv2.LINE_AA)
+        # Rounded bounding box, coloured by state.
+        _draw_rounded_rect(frame, (x1, y1), (x2, y2), color, t, self._corner_radius)
+
+        # Upper-body ellipse wrapping head + shoulders (constant accent colour,
+        # so the box keeps sole ownership of the state colour).
+        if self._draw_ellipse:
+            cx = (x1 + x2) // 2
+            cy = y1 + int((y2 - y1) * _ELLIPSE_CENTRE_Y_FRAC)
+            ax = max(1, int((x2 - x1) * _ELLIPSE_HALF_W_FRAC))
+            ay = max(1, int((y2 - y1) * _ELLIPSE_HALF_H_FRAC))
+            cv2.ellipse(
+                frame,
+                (cx, cy),
+                (ax, ay),
+                0,
+                0,
+                360,
+                self._ellipse_color,
+                self._ellipse_thickness,
+                cv2.LINE_AA,
+            )
 
         # Wrist nodes + forearm bones. Prefer elbow->wrist (true forearm);
         # fall back to shoulder->wrist when the elbow keypoint is missing.
@@ -234,6 +284,7 @@ class HudRenderer:
         self,
         frame: np.ndarray,
         status: StudentRiskStatus,
+        tracked: TrackedStudent,
         *,
         phone_conf: float | None = None,
     ) -> np.ndarray:
@@ -258,11 +309,18 @@ class HudRenderer:
             + len(lines) * line_h
             + (len(lines) - 1) * _CALLOUT_LINE_GAP
         )
-        # Anchor top-left below the status bar.
-        x0 = _CALLOUT_PAD_X
-        y0 = _STATUS_BAR_HEIGHT + _CALLOUT_PAD_Y
-        x1 = min(frame.shape[1] - 1, x0 + panel_w)
-        y1 = min(frame.shape[0] - 1, y0 + panel_h)
+        # Anchor to the student's own box: sit just above its top edge, or drop
+        # just inside the top when there is no room above (near the status bar).
+        fh, fw = frame.shape[:2]
+        bx1, by1, _, _ = tracked.bbox
+        x0 = int(bx1)
+        x0 = max(0, min(x0, fw - 1 - panel_w))
+        y0 = int(by1) - _CALLOUT_BOX_GAP - panel_h
+        if y0 < _STATUS_BAR_HEIGHT:
+            y0 = int(by1) + _CALLOUT_BOX_GAP
+        y0 = max(_STATUS_BAR_HEIGHT, min(y0, fh - 1 - panel_h))
+        x1 = min(fw - 1, x0 + panel_w)
+        y1 = min(fh - 1, y0 + panel_h)
 
         overlay = frame.copy()
         cv2.rectangle(overlay, (x0, y0), (x1, y1), self._panel_color, -1)
@@ -332,7 +390,7 @@ class HudRenderer:
             if phone is not None:
                 self.draw_phone_vector(frame, phone, ts)
             self.draw_callout(
-                frame, status, phone_conf=phone.conf if phone is not None else None
+                frame, status, ts, phone_conf=phone.conf if phone is not None else None
             )
         self.draw_status_bar(frame, telemetry)
         return frame

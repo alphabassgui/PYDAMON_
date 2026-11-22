@@ -107,12 +107,17 @@ class HudCfg(_StrictModel):
     panel_opacity: float = Field(ge=0.0, le=1.0)
     line_thickness: int = Field(gt=0)
     font_scale: float = Field(gt=0.0)
-    corner_bracket_len: int = Field(gt=0)
+    corner_radius: int = Field(gt=0)
+    draw_ellipse: bool
+    ellipse_color: BgrColor
+    ellipse_thickness: int = Field(gt=0)
 
 
 class DisplayCfg(_StrictModel):
     window_title: str = Field(min_length=1)
     quit_key: str = Field(min_length=1, max_length=1)
+    fullscreen_key: str = Field(min_length=1, max_length=1)
+    start_fullscreen: bool
     show_fps: bool
 
 
