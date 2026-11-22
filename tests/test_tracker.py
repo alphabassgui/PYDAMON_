@@ -12,7 +12,7 @@ import importlib.util
 import numpy as np
 import pytest
 
-from pydamon.analytics.contracts import DetectedPhone, TrackedStudent
+from pydamon.analytics.contracts import L_ELBOW, R_ELBOW, DetectedPhone, TrackedStudent
 from pydamon.analytics.spatial import torso_scale
 from pydamon.config_schema import AppConfig
 from pydamon.vision.detector import PoseDetections, weights_exist
@@ -106,6 +106,27 @@ def test_assemble_weak_wrist_becomes_none(cfg: AppConfig) -> None:
     assert len(out.students) == 1
     assert out.left_wrists[0] is not None
     assert out.right_wrists[0] is None
+
+
+def test_assemble_populates_elbows_from_kpts_7_8(cfg: AppConfig) -> None:
+    tracked, pose = _one_person_pose_frame()
+    # Index 7 = left_elbow (strong), index 8 = right_elbow (weak, below pose_conf).
+    pose.keypoints[0, L_ELBOW] = (65.0, 95.0, STRONG_CONF)
+    pose.keypoints[0, R_ELBOW] = (35.0, 95.0, WEAK_CONF)
+    out = assemble_tracked_students(
+        tracked_people=tracked,
+        pose=pose,
+        phone_boxes=[],
+        phone_scores=[],
+        frame_idx=0,
+        t=0.0,
+        cfg=cfg,
+    )
+    s = out.students[0]
+    assert s.left_elbow is not None
+    assert s.left_elbow[0] == pytest.approx(65.0)
+    assert s.left_elbow[1] == pytest.approx(95.0)
+    assert s.right_elbow is None
 
 
 def test_assemble_torso_scale_matches_analytics(cfg: AppConfig) -> None:

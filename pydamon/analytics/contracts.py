@@ -16,6 +16,8 @@ import numpy as np
 # COCO 17-keypoint indices used by Ultralytics YOLO pose models.
 L_SHOULDER: int = 5
 R_SHOULDER: int = 6
+L_ELBOW: int = 7
+R_ELBOW: int = 8
 L_WRIST: int = 9
 R_WRIST: int = 10
 L_HIP: int = 11
@@ -37,6 +39,8 @@ class TrackedStudent:
     keypoints: np.ndarray  # shape (K, 3): columns are x, y, conf
     frame_idx: int
     t: float  # seconds since start-of-stream
+    left_elbow: tuple[float, float, float] | None = None
+    right_elbow: tuple[float, float, float] | None = None
 
 
 @dataclass(slots=True)

@@ -8,10 +8,11 @@ everywhere so a stray key fails loudly instead of being silently ignored.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.functional_validators import AfterValidator
 
 
 class _StrictModel(BaseModel):
@@ -81,6 +82,34 @@ class IngestionCfg(_StrictModel):
     reconnect_backoff_factor: float = Field(gt=1.0)
 
 
+def _validate_bgr(value: list[int]) -> list[int]:
+    if len(value) != 3:
+        raise ValueError(f"BGR color must have exactly 3 channels, got {len(value)}")
+    for ch in value:
+        if not 0 <= ch <= 255:
+            raise ValueError(f"BGR channel must be in [0, 255], got {ch}")
+    return value
+
+
+BgrColor = Annotated[list[int], AfterValidator(_validate_bgr)]
+
+
+class HudColorsCfg(_StrictModel):
+    normal: BgrColor
+    review: BgrColor
+    cheating: BgrColor
+    text: BgrColor
+    panel: BgrColor
+
+
+class HudCfg(_StrictModel):
+    colors: HudColorsCfg
+    panel_opacity: float = Field(ge=0.0, le=1.0)
+    line_thickness: int = Field(gt=0)
+    font_scale: float = Field(gt=0.0)
+    corner_bracket_len: int = Field(gt=0)
+
+
 class AppConfig(_StrictModel):
     detection: DetectionCfg
     keypoints: KeypointsCfg
@@ -92,6 +121,7 @@ class AppConfig(_StrictModel):
     models: ModelsCfg
     inference: InferenceCfg
     ingestion: IngestionCfg
+    hud: HudCfg
 
 
 def load_config(path: str | Path) -> AppConfig:

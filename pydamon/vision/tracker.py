@@ -15,7 +15,9 @@ from typing import Any
 import numpy as np
 
 from pydamon.analytics.contracts import (
+    L_ELBOW,
     L_WRIST,
+    R_ELBOW,
     R_WRIST,
     BBox,
     DetectedPhone,
@@ -98,7 +100,7 @@ def align_poses_to_tracks(
     return out
 
 
-def _wrist(keypoints: np.ndarray, idx: int, *, pose_conf: float) -> WristObs:
+def _joint(keypoints: np.ndarray, idx: int, *, pose_conf: float) -> WristObs:
     kp = keypoints[idx]
     conf = float(kp[2])
     if conf < pose_conf:
@@ -170,10 +172,12 @@ def assemble_tracked_students(
                 keypoints=kps,
                 frame_idx=frame_idx,
                 t=t,
+                left_elbow=_joint(kps, L_ELBOW, pose_conf=pose_conf),
+                right_elbow=_joint(kps, R_ELBOW, pose_conf=pose_conf),
             )
         )
-        left_wrists.append(_wrist(kps, L_WRIST, pose_conf=pose_conf))
-        right_wrists.append(_wrist(kps, R_WRIST, pose_conf=pose_conf))
+        left_wrists.append(_joint(kps, L_WRIST, pose_conf=pose_conf))
+        right_wrists.append(_joint(kps, R_WRIST, pose_conf=pose_conf))
         scales.append(
             torso_scale(kps, person.bbox, tau_kp=tau_kp, torso_scale_bbox_ratio=ratio)
         )

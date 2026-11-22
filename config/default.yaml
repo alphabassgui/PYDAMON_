@@ -38,3 +38,14 @@ ingestion:
   reconnect_backoff_base_s: 0.5
   reconnect_backoff_max_s: 10.0
   reconnect_backoff_factor: 2.0
+hud:
+  colors:
+    normal:   [129, 185, 16]
+    review:   [11, 158, 245]
+    cheating: [68, 68, 239]
+    text:     [249, 245, 241]
+    panel:    [24, 17, 11]
+  panel_opacity: 0.75
+  line_thickness: 2
+  font_scale: 0.5
+  corner_bracket_len: 20
