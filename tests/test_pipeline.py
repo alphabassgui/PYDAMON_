@@ -16,18 +16,9 @@ import pytest
 from pydamon.analytics.temporal import RiskEngine
 from pydamon.config_schema import AppConfig
 from pydamon.pipeline import Pipeline
-from pydamon.vision.detector import ObjectDetections, PoseDetections
-from pydamon.vision.tracker import TrackedPerson
+from pydamon.vision.detector import PoseDetections
+from pydamon.vision.tracker import TrackedObjects, TrackedPerson
 from tests.conftest import COCO_K
-
-
-def _empty_objects() -> ObjectDetections:
-    return ObjectDetections(
-        person_boxes=np.zeros((0, 4), dtype=np.float64),
-        person_scores=np.zeros((0,), dtype=np.float64),
-        phone_boxes=np.zeros((0, 4), dtype=np.float64),
-        phone_scores=np.zeros((0,), dtype=np.float64),
-    )
 
 
 def _empty_pose() -> PoseDetections:
@@ -36,6 +27,30 @@ def _empty_pose() -> PoseDetections:
         scores=np.zeros((0,), dtype=np.float64),
         keypoints=np.zeros((0, COCO_K, 3), dtype=np.float64),
     )
+
+
+def _objs(
+    people: Sequence[TrackedPerson],
+    phone_boxes: Sequence[tuple[float, float, float, float]] | None = None,
+    phone_scores: Sequence[float] | None = None,
+) -> TrackedObjects:
+    """Build a TrackedObjects for one frame (persons + optional phones)."""
+    pb = (
+        np.zeros((0, 4), dtype=np.float64)
+        if not phone_boxes
+        else np.asarray(phone_boxes, dtype=np.float64)
+    )
+    ps = (
+        np.zeros((0,), dtype=np.float64)
+        if not phone_scores
+        else np.asarray(phone_scores, dtype=np.float64)
+    )
+    return TrackedObjects(people=list(people), phone_boxes=pb, phone_scores=ps)
+
+
+def _phone_on(wrist: tuple[float, float]) -> tuple[float, float, float, float]:
+    """A tight phone box centred on a wrist."""
+    return (wrist[0] - 5.0, wrist[1] - 5.0, wrist[0] + 5.0, wrist[1] + 5.0)
 
 
 def _pose_for(
@@ -67,31 +82,20 @@ def _pose_for(
 
 
 class FakeTracker:
-    def __init__(self, per_frame: Sequence[Sequence[TrackedPerson]]) -> None:
+    def __init__(self, per_frame: Sequence[TrackedObjects]) -> None:
         self._per_frame = list(per_frame)
         self._i = 0
 
-    def track(self, frame: np.ndarray) -> list[TrackedPerson]:  # noqa: ARG002
+    def track(self, frame: np.ndarray) -> TrackedObjects:  # noqa: ARG002
         idx = min(self._i, len(self._per_frame) - 1)
         self._i += 1
-        return list(self._per_frame[idx])
+        return self._per_frame[idx]
 
 
 class FakeDetector:
-    def __init__(
-        self,
-        obj_per_frame: Sequence[ObjectDetections],
-        pose_per_frame: Sequence[PoseDetections],
-    ) -> None:
-        self._obj = list(obj_per_frame)
+    def __init__(self, pose_per_frame: Sequence[PoseDetections]) -> None:
         self._pose = list(pose_per_frame)
-        self._i_obj = 0
         self._i_pose = 0
-
-    def detect_objects(self, frame: np.ndarray) -> ObjectDetections:  # noqa: ARG002
-        i = min(self._i_obj, len(self._obj) - 1)
-        self._i_obj += 1
-        return self._obj[i]
 
     def detect_pose(self, frame: np.ndarray) -> PoseDetections:  # noqa: ARG002
         i = min(self._i_pose, len(self._pose) - 1)
@@ -99,11 +103,21 @@ class FakeDetector:
         return self._pose[i]
 
 
+def _with_stride(cfg: AppConfig, stride: int) -> AppConfig:
+    inf = cfg.inference.model_copy(update={"detect_every_n": stride})
+    return cfg.model_copy(update={"inference": inf})
+
+
 def _make_pipeline(
     cfg: AppConfig,
     detector: FakeDetector,
     tracker: FakeTracker,
+    *,
+    stride: int = 1,
 ) -> Pipeline:
+    # Default to stride=1 so the risk-logic tests see one detection per step,
+    # regardless of the shipped default in config/default.yaml.
+    cfg = _with_stride(cfg, stride)
     engine = RiskEngine(cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_prox)
     return Pipeline(detector=detector, tracker=tracker, risk_engine=engine, cfg=cfg)
 
@@ -124,8 +138,8 @@ def test_step_returns_one_status_per_tracked_student(cfg: AppConfig) -> None:
     ]
     pose = _pose_for([bbox_a, bbox_b], wrists=[(60.0, 190.0), (350.0, 200.0)])
 
-    detector = FakeDetector([_empty_objects()], [pose])
-    tracker = FakeTracker([tracked])
+    detector = FakeDetector([pose])
+    tracker = FakeTracker([_objs(tracked)])
     pipeline = _make_pipeline(cfg, detector, tracker)
 
     out = pipeline.step(_dummy_frame(), dt=0.0, now=0.0, frame_idx=0)
@@ -143,29 +157,16 @@ def test_risk_rises_when_phone_is_near_wrist_over_time(cfg: AppConfig) -> None:
     tracked = [TrackedPerson(track_id=1, bbox=bbox, score=0.9)]
     pose = _pose_for([bbox], wrists=[wrist])
 
-    # Phone bbox tightly centered on the wrist.
-    phone_box = np.array(
-        [[wrist[0] - 5.0, wrist[1] - 5.0, wrist[0] + 5.0, wrist[1] + 5.0]],
-        dtype=np.float64,
-    )
-    obj = ObjectDetections(
-        person_boxes=np.zeros((0, 4), dtype=np.float64),
-        person_scores=np.zeros((0,), dtype=np.float64),
-        phone_boxes=phone_box,
-        phone_scores=np.array([0.95], dtype=np.float64),
-    )
-
-    # Same detections replayed each tick (FakeDetector/Tracker clamp index).
-    detector = FakeDetector([obj], [pose])
-    tracker = FakeTracker([tracked])
+    # Phone bbox tightly centered on the wrist, carried by the tracker now.
+    objs = _objs(tracked, [_phone_on(wrist)], [0.95])
+    detector = FakeDetector([pose])
+    tracker = FakeTracker([objs])
     pipeline = _make_pipeline(cfg, detector, tracker)
 
     dt = 0.1
     final = None
     for i in range(30):
-        final = pipeline.step(
-            _dummy_frame(), dt=dt, now=i * dt, frame_idx=i
-        )
+        final = pipeline.step(_dummy_frame(), dt=dt, now=i * dt, frame_idx=i)
 
     assert final is not None
     assert len(final.statuses) == 1
@@ -181,24 +182,15 @@ def test_risk_decays_for_student_without_phone(cfg: AppConfig) -> None:
     tracked = [TrackedPerson(track_id=1, bbox=bbox, score=0.9)]
     pose = _pose_for([bbox], wrists=[wrist])
 
-    phone_box = np.array(
-        [[wrist[0] - 5.0, wrist[1] - 5.0, wrist[0] + 5.0, wrist[1] + 5.0]],
-        dtype=np.float64,
-    )
-    obj_with_phone = ObjectDetections(
-        person_boxes=np.zeros((0, 4), dtype=np.float64),
-        person_scores=np.zeros((0,), dtype=np.float64),
-        phone_boxes=phone_box,
-        phone_scores=np.array([0.95], dtype=np.float64),
-    )
-
-    # Prime risk, then remove phone for the remaining frames.
+    # Prime risk, then remove the phone for the remaining frames.
     prime_ticks = 20
     decay_ticks = 20
-    obj_seq = [obj_with_phone] * prime_ticks + [_empty_objects()] * decay_ticks
+    with_phone = _objs(tracked, [_phone_on(wrist)], [0.95])
+    without_phone = _objs(tracked)
+    objs_seq = [with_phone] * prime_ticks + [without_phone] * decay_ticks
     pose_seq = [pose] * (prime_ticks + decay_ticks)
-    detector = FakeDetector(obj_seq, pose_seq)
-    tracker = FakeTracker([tracked])
+    detector = FakeDetector(pose_seq)
+    tracker = FakeTracker(objs_seq)
     pipeline = _make_pipeline(cfg, detector, tracker)
 
     dt = 0.1
@@ -223,20 +215,63 @@ def test_risk_decays_for_student_without_phone(cfg: AppConfig) -> None:
     assert later.statuses[0].risk < primed_risk
 
 
+class _CountingTracker(FakeTracker):
+    def __init__(self, per_frame: Sequence[TrackedObjects]) -> None:
+        super().__init__(per_frame)
+        self.calls = 0
+
+    def track(self, frame: np.ndarray) -> TrackedObjects:
+        self.calls += 1
+        return super().track(frame)
+
+
+class _CountingDetector(FakeDetector):
+    def __init__(self, pose_per_frame: Sequence[PoseDetections]) -> None:
+        super().__init__(pose_per_frame)
+        self.pose_calls = 0
+
+    def detect_pose(self, frame: np.ndarray) -> PoseDetections:
+        self.pose_calls += 1
+        return super().detect_pose(frame)
+
+
+def test_striding_runs_detection_every_n_frames_but_updates_risk_each_frame(
+    cfg: AppConfig,
+) -> None:
+    bbox = (10.0, 10.0, 110.0, 210.0)
+    wrist = (60.0, 190.0)
+    tracked = [TrackedPerson(track_id=1, bbox=bbox, score=0.9)]
+    pose = _pose_for([bbox], wrists=[wrist])
+    objs = _objs(tracked, [_phone_on(wrist)], [0.95])
+
+    tracker = _CountingTracker([objs])
+    detector = _CountingDetector([pose])
+    pipeline = _make_pipeline(cfg, detector, tracker, stride=2)
+
+    dt = 0.1
+    outs = [
+        pipeline.step(_dummy_frame(), dt=dt, now=i * dt, frame_idx=i) for i in range(4)
+    ]
+
+    # With stride=2, heavy inference runs on frames 0 and 2 only.
+    assert tracker.calls == 2
+    assert detector.pose_calls == 2
+    # But risk still integrates every frame (cached assignment reused between).
+    assert outs[0].statuses[0].risk < outs[-1].statuses[0].risk
+    assert outs[-1].statuses[0].risk > 0.0
+
+
 def test_stale_tracks_evicted_after_window(cfg: AppConfig) -> None:
     bbox = (10.0, 10.0, 110.0, 210.0)
     wrist = (60.0, 190.0)
     tracked_present = [TrackedPerson(track_id=42, bbox=bbox, score=0.9)]
     pose_present = _pose_for([bbox], wrists=[wrist])
 
-    # First frame: track is present. Later frames: tracker returns [].
+    # First frame: track present. Later frames: tracker returns no people.
     tracker = FakeTracker(
-        [tracked_present] + [[]] * 3
+        [_objs(tracked_present)] + [_objs([])] * 3
     )
-    detector = FakeDetector(
-        [_empty_objects()] * 4,
-        [pose_present] + [_empty_pose()] * 3,
-    )
+    detector = FakeDetector([pose_present] + [_empty_pose()] * 3)
     pipeline = _make_pipeline(cfg, detector, tracker)
 
     first = pipeline.step(_dummy_frame(), dt=0.0, now=0.0, frame_idx=0)
@@ -249,7 +284,5 @@ def test_stale_tracks_evicted_after_window(cfg: AppConfig) -> None:
     # Jump well past stale_track_seconds; engine evicts after update() runs.
     beyond = cfg.eviction.stale_track_seconds + 5.0
     pipeline.step(_dummy_frame(), dt=beyond - 1.0, now=beyond, frame_idx=2)
-    after = pipeline.step(
-        _dummy_frame(), dt=0.0, now=beyond + 0.1, frame_idx=3
-    )
+    after = pipeline.step(_dummy_frame(), dt=0.0, now=beyond + 0.1, frame_idx=3)
     assert all(s.track_id != 42 for s in after.statuses)

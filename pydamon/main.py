@@ -152,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     reader.start()
 
     detector = YoloDetector(cfg)
+    try:
+        detector.warmup()
+    except Exception as exc:  # best-effort: a warmup failure must not block startup
+        print(f"[pydamon] model warmup skipped: {exc}")
     tracker = PersonTracker(detector, cfg)
     risk_engine = RiskEngine(
         cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_prox

@@ -64,6 +64,7 @@ class InferenceCfg(_StrictModel):
     imgsz: int = Field(gt=0)
     object_conf: float = Field(gt=0.0, le=1.0)
     pose_conf: float = Field(gt=0.0, le=1.0)
+    detect_every_n: int = Field(ge=1)  # 1 = run models every frame; N = stride
 
 
 class EvictionCfg(_StrictModel):

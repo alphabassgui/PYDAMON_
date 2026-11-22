@@ -98,6 +98,27 @@ class YoloDetector:
     def object_model(self) -> Any:
         return self._object_model
 
+    def precision_kwargs(self) -> dict[str, Any]:
+        """FP16 request for predict/track, or empty on CPU/FP32.
+
+        Current Ultralytics deprecated the ``half`` flag in favour of
+        ``quantize`` (``quantize=16`` == FP16); mapping it here keeps the
+        per-frame deprecation warning out of the hot path. ``inference.half``
+        stays the config switch.
+        """
+        return {"quantize": 16} if self._half else {}
+
+    def warmup(self) -> None:
+        """Run one inference per model so the first real frame doesn't stall.
+
+        The first CUDA/cuDNN call pays kernel autotuning and allocator setup;
+        doing it once here keeps that cost out of the live loop's FPS.
+        """
+        side = self._cfg.inference.imgsz
+        blank = np.zeros((side, side, 3), dtype=np.uint8)
+        self.detect_objects(blank)
+        self.detect_pose(blank)
+
     def detect_objects(self, frame: np.ndarray) -> ObjectDetections:
         """Run object detection and filter down to person + phone classes."""
         results = self._object_model.predict(
@@ -105,8 +126,8 @@ class YoloDetector:
             imgsz=self._cfg.inference.imgsz,
             conf=self._cfg.inference.object_conf,
             device=self._device,
-            half=self._half,
             verbose=False,
+            **self.precision_kwargs(),
         )
         return self._filter_objects(results)
 
@@ -117,8 +138,8 @@ class YoloDetector:
             imgsz=self._cfg.inference.imgsz,
             conf=self._cfg.inference.pose_conf,
             device=self._device,
-            half=self._half,
             verbose=False,
+            **self.precision_kwargs(),
         )
         return self._extract_pose(results)
 

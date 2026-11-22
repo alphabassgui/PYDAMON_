@@ -22,17 +22,16 @@ from pydamon.analytics.contracts import (
 from pydamon.analytics.spatial import assign_phones
 from pydamon.analytics.temporal import PhoneSignal, RiskEngine
 from pydamon.config_schema import AppConfig
-from pydamon.vision.detector import ObjectDetections, PoseDetections
-from pydamon.vision.tracker import TrackedPerson, assemble_tracked_students
+from pydamon.vision.detector import PoseDetections
+from pydamon.vision.tracker import TrackedObjects, assemble_tracked_students
 
 
 class DetectorLike(Protocol):
-    def detect_objects(self, frame: np.ndarray) -> ObjectDetections: ...
     def detect_pose(self, frame: np.ndarray) -> PoseDetections: ...
 
 
 class TrackerLike(Protocol):
-    def track(self, frame: np.ndarray) -> list[TrackedPerson]: ...
+    def track(self, frame: np.ndarray) -> TrackedObjects: ...
 
 
 @dataclass(slots=True)
@@ -42,6 +41,17 @@ class PipelineOutput:
     statuses: list[StudentRiskStatus]
     tracked: dict[int, TrackedStudent]
     phone_by_track: dict[int, DetectedPhone]
+
+
+@dataclass(slots=True)
+class _StepCache:
+    """Last heavy-inference result, reused on strided (skipped) frames."""
+
+    assignments: dict[int, PhoneSignal]
+    phone_by_track: dict[int, DetectedPhone]
+    tracked: dict[int, TrackedStudent]
+    present_track_ids: set[int]
+    wrists_observed: dict[int, bool]
 
 
 class Pipeline:
@@ -62,6 +72,9 @@ class Pipeline:
         self._tracker = tracker
         self._risk_engine = risk_engine
         self._cfg = cfg
+        self._stride = int(cfg.inference.detect_every_n)
+        self._tick = 0
+        self._cache: _StepCache | None = None
 
     def step(
         self,
@@ -71,17 +84,42 @@ class Pipeline:
         now: float,
         frame_idx: int,
     ) -> PipelineOutput:
-        tracked_people = self._tracker.track(frame)
-        obj = self._detector.detect_objects(frame)
+        # Heavy inference runs every ``detect_every_n`` frames; between those,
+        # the last detections are reused while risk still integrates each frame.
+        run_detect = self._cache is None or self._tick % self._stride == 0
+        self._tick += 1
+        if run_detect:
+            self._cache = self._detect(frame, frame_idx=frame_idx, now=now)
+        cache = self._cache
+        assert cache is not None  # run_detect is True whenever cache is None
+
+        snapshot = self._risk_engine.update(
+            now_t=now,
+            dt=dt,
+            assignments=cache.assignments,
+            present_track_ids=cache.present_track_ids,
+            wrists_observed=cache.wrists_observed,
+        )
+        return PipelineOutput(
+            statuses=list(snapshot.values()),
+            tracked=cache.tracked,
+            phone_by_track=cache.phone_by_track,
+        )
+
+    def _detect(
+        self, frame: np.ndarray, *, frame_idx: int, now: float
+    ) -> _StepCache:
+        tracked = self._tracker.track(frame)
         pose = self._detector.detect_pose(frame)
 
         phone_boxes = [
-            (float(b[0]), float(b[1]), float(b[2]), float(b[3])) for b in obj.phone_boxes
+            (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+            for b in tracked.phone_boxes
         ]
-        phone_scores = [float(s) for s in obj.phone_scores]
+        phone_scores = [float(s) for s in tracked.phone_scores]
 
         assembled = assemble_tracked_students(
-            tracked_people=tracked_people,
+            tracked_people=tracked.people,
             pose=pose,
             phone_boxes=phone_boxes,
             phone_scores=phone_scores,
@@ -120,16 +158,10 @@ class Pipeline:
         ):
             wrists_observed[student.track_id] = lw is not None or rw is not None
 
-        snapshot = self._risk_engine.update(
-            now_t=now,
-            dt=dt,
+        return _StepCache(
             assignments=assignments,
+            phone_by_track=phone_by_track,
+            tracked={s.track_id: s for s in assembled.students},
             present_track_ids=present_track_ids,
             wrists_observed=wrists_observed,
-        )
-
-        return PipelineOutput(
-            statuses=list(snapshot.values()),
-            tracked={s.track_id: s for s in assembled.students},
-            phone_by_track=phone_by_track,
         )
