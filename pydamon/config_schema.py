@@ -47,6 +47,22 @@ class TemporalCfg(_StrictModel):
 
 class TrackingCfg(_StrictModel):
     track_buffer: int = Field(gt=0)
+    iou_match_thresh: float = Field(gt=0.0, le=1.0)
+
+
+class ModelsCfg(_StrictModel):
+    object_det: str
+    pose: str
+    object_det_cpu: str
+    pose_cpu: str
+
+
+class InferenceCfg(_StrictModel):
+    device: Literal["auto", "cuda", "mps", "cpu"]
+    half: bool
+    imgsz: int = Field(gt=0)
+    object_conf: float = Field(gt=0.0, le=1.0)
+    pose_conf: float = Field(gt=0.0, le=1.0)
 
 
 class EvictionCfg(_StrictModel):
@@ -66,6 +82,8 @@ class AppConfig(_StrictModel):
     tracking: TrackingCfg
     eviction: EvictionCfg
     evidence: EvidenceCfg
+    models: ModelsCfg
+    inference: InferenceCfg
 
 
 def load_config(path: str | Path) -> AppConfig:

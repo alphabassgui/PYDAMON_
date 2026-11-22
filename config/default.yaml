@@ -16,8 +16,20 @@ temporal:
   exit_cheating: 58.0
 tracking:
   track_buffer: 45
+  iou_match_thresh: 0.5
 eviction:
   stale_track_seconds: 30
 evidence:
   clip_on: ["CHEATING_RISK"]
   log_on: ["REVIEW", "CHEATING_RISK"]
+models:
+  object_det: "yolo11s.pt"
+  pose: "yolo11s-pose.pt"
+  object_det_cpu: "yolo11n.pt"
+  pose_cpu: "yolo11n-pose.pt"
+inference:
+  device: "auto"
+  half: true
+  imgsz: 640
+  object_conf: 0.35
+  pose_conf: 0.35

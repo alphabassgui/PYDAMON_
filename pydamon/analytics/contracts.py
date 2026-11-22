@@ -18,6 +18,8 @@ L_SHOULDER: int = 5
 R_SHOULDER: int = 6
 L_WRIST: int = 9
 R_WRIST: int = 10
+L_HIP: int = 11
+R_HIP: int = 12
 
 # Internal state (never shown to users — UI translates to display strings).
 State = Literal["NORMAL", "REVIEW", "CHEATING_RISK"]
