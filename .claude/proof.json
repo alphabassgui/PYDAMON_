@@ -1,0 +1,7 @@
+{
+  "checks": [
+    { "name": "lint",  "run": "python -m ruff check .", "files": ["**/*.py"] },
+    { "name": "types", "run": "python -m mypy pydamon", "when": ["pydamon/**"] },
+    { "name": "test",  "run": "python -m pytest -q" }
+  ]
+}

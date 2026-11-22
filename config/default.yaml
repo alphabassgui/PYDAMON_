@@ -1,0 +1,23 @@
+detection:
+  person_class_id: 0
+  phone_class_id: 67
+keypoints:
+  tau_kp: 0.35
+spatial:
+  tau_prox: 0.85
+  torso_scale_bbox_ratio: 0.55
+temporal:
+  alpha_gain: 28.0
+  beta_decay: 12.0
+  beta_occ_decay: 3.0
+  enter_review: 35.0
+  exit_review: 22.0
+  enter_cheating: 75.0
+  exit_cheating: 58.0
+tracking:
+  track_buffer: 45
+eviction:
+  stale_track_seconds: 30
+evidence:
+  clip_on: ["CHEATING_RISK"]
+  log_on: ["REVIEW", "CHEATING_RISK"]

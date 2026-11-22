@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git --version)",
+      "Bash(claude plugin *)",
+      "Bash(python -m pip install -r requirements-dev.txt)",
+      "Bash(C:\\\\Program Files\\\\nodejs\\\\node.exe *)",
+      "Bash(python -m ruff check .)",
+      "Bash(python -m mypy pydamon)",
+      "Bash(node \"C:\\\\Users\\\\jerem\\\\.claude\\\\plugins\\\\cache\\\\proof\\\\proof\\\\0.4.0\\\\scripts\\\\gate.mjs\" --run)",
+      "Bash(python *)",
+      "Bash(git add *)"
+    ]
+  }
+}

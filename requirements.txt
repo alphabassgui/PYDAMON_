@@ -1,0 +1,7 @@
+ultralytics
+opencv-python
+numpy
+pydantic
+pyyaml
+fastapi
+uvicorn

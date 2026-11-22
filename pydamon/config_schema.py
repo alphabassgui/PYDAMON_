@@ -1,0 +1,77 @@
+"""Pydantic schema for ``config/default.yaml``.
+
+All runtime tunables for PYDAMON_ live in that YAML file; this module is the
+single source of truth for its shape and validation. ``extra="forbid"`` is set
+everywhere so a stray key fails loudly instead of being silently ignored.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+StateName = Literal["NORMAL", "REVIEW", "CHEATING_RISK"]
+
+
+class DetectionCfg(_StrictModel):
+    person_class_id: int = Field(ge=0)
+    phone_class_id: int = Field(ge=0)
+
+
+class KeypointsCfg(_StrictModel):
+    tau_kp: float = Field(gt=0.0, le=1.0)
+
+
+class SpatialCfg(_StrictModel):
+    tau_prox: float = Field(gt=0.0)
+    torso_scale_bbox_ratio: float = Field(gt=0.0, le=1.0)
+
+
+class TemporalCfg(_StrictModel):
+    alpha_gain: float = Field(gt=0.0)
+    beta_decay: float = Field(gt=0.0)
+    beta_occ_decay: float = Field(gt=0.0)
+    enter_review: float = Field(gt=0.0, lt=100.0)
+    exit_review: float = Field(ge=0.0, lt=100.0)
+    enter_cheating: float = Field(gt=0.0, le=100.0)
+    exit_cheating: float = Field(gt=0.0, lt=100.0)
+
+
+class TrackingCfg(_StrictModel):
+    track_buffer: int = Field(gt=0)
+
+
+class EvictionCfg(_StrictModel):
+    stale_track_seconds: float = Field(gt=0.0)
+
+
+class EvidenceCfg(_StrictModel):
+    clip_on: list[StateName]
+    log_on: list[StateName]
+
+
+class AppConfig(_StrictModel):
+    detection: DetectionCfg
+    keypoints: KeypointsCfg
+    spatial: SpatialCfg
+    temporal: TemporalCfg
+    tracking: TrackingCfg
+    eviction: EvictionCfg
+    evidence: EvidenceCfg
+
+
+def load_config(path: str | Path) -> AppConfig:
+    """Load and validate the PYDAMON_ config YAML at ``path``."""
+    text = Path(path).read_text(encoding="utf-8")
+    raw = yaml.safe_load(text)
+    if not isinstance(raw, dict):
+        raise ValueError(f"Config root must be a mapping, got {type(raw).__name__}")
+    return AppConfig.model_validate(raw)
