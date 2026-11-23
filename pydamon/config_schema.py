@@ -132,6 +132,14 @@ class DisplayCfg(_StrictModel):
     show_fps: bool
 
 
+class ServerCfg(_StrictModel):
+    host: str = Field(min_length=1)
+    port: int = Field(gt=0, le=65535)
+    jpeg_quality: int = Field(ge=1, le=100)
+    stream_fps: float = Field(gt=0.0)
+    ws_interval_s: float = Field(gt=0.0)
+
+
 class AppConfig(_StrictModel):
     detection: DetectionCfg
     keypoints: KeypointsCfg
@@ -145,6 +153,7 @@ class AppConfig(_StrictModel):
     ingestion: IngestionCfg
     hud: HudCfg
     display: DisplayCfg
+    server: ServerCfg
 
 
 def load_config(path: str | Path) -> AppConfig:

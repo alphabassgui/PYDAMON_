@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PYDAMON_ live operator console</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121823;
+      --panel-2: #1a2230;
+      --text: #f9f5f1;
+      --muted: #8a93a3;
+      --border: #263040;
+      --normal: #10b981;
+      --review: #f59e0b;
+      --cheating: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+                 font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .app { display: grid; grid-template-columns: 72% 28%; height: 100vh; }
+    .stream { position: relative; background: #000; display: flex; align-items: center;
+              justify-content: center; overflow: hidden; }
+    .stream img { width: 100%; height: 100%; object-fit: contain; }
+    .stream .hud { position: absolute; top: 12px; left: 12px; background: rgba(18,24,35,.75);
+                   border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px;
+                   font-size: 13px; color: var(--muted); backdrop-filter: blur(6px); }
+    .stream .hud strong { color: var(--text); }
+    .side { display: flex; flex-direction: column; border-left: 1px solid var(--border);
+            background: var(--panel); min-width: 0; }
+    .side h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
+               color: var(--muted); margin: 0; padding: 14px 16px 8px; }
+    .counts { display: flex; gap: 8px; padding: 0 16px 10px; font-size: 12px; }
+    .pill { padding: 3px 8px; border-radius: 999px; background: var(--panel-2);
+            border: 1px solid var(--border); color: var(--muted); }
+    .pill b { color: var(--text); margin-left: 4px; }
+    .queue { flex: 1; overflow-y: auto; padding: 4px 10px 10px; min-height: 0; }
+    .row { display: grid; grid-template-columns: 40px 1fr auto; align-items: center;
+           gap: 10px; padding: 10px 12px; margin: 6px 0; border-radius: 10px;
+           background: var(--panel-2); border: 1px solid var(--border); }
+    .row.ack { opacity: .45; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; justify-self: center; }
+    .dot.NORMAL { background: var(--normal); }
+    .dot.REVIEW { background: var(--review); }
+    .dot.CHEATING_RISK { background: var(--cheating); }
+    .meta { display: flex; flex-direction: column; min-width: 0; }
+    .meta .id { font-weight: 600; font-size: 14px; }
+    .meta .sub { font-size: 12px; color: var(--muted); }
+    .bar { position: relative; width: 100%; height: 6px; background: #0d131c;
+           border-radius: 4px; margin-top: 6px; overflow: hidden; }
+    .bar > span { position: absolute; left: 0; top: 0; bottom: 0; }
+    .bar.NORMAL > span { background: var(--normal); }
+    .bar.REVIEW > span { background: var(--review); }
+    .bar.CHEATING_RISK > span { background: var(--cheating); }
+    .btns { display: flex; gap: 6px; }
+    .btn { font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px;
+           border: 1px solid var(--border); background: #0d131c; color: var(--text);
+           cursor: pointer; }
+    .btn.verify { border-color: var(--cheating); color: var(--cheating); }
+    .btn.dismiss { border-color: var(--border); color: var(--muted); }
+    .btn:hover { filter: brightness(1.15); }
+    .calib { border-top: 1px solid var(--border); padding: 12px 16px 18px; }
+    .calib .slider { margin: 10px 0; }
+    .calib label { display: flex; justify-content: space-between; font-size: 12px;
+                   color: var(--muted); margin-bottom: 4px; }
+    .calib label b { color: var(--text); font-weight: 600; }
+    .calib input[type=range] { width: 100%; accent-color: var(--accent); }
+    .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 18px 10px; }
+    .link { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="stream">
+      <img id="feed" alt="live stream" src="/stream.mjpg" />
+      <div class="hud">
+        <div><strong id="fps">--</strong> fps &middot;
+             <strong id="tracked">0</strong> tracked</div>
+        <div>source: <strong id="source">--</strong></div>
+      </div>
+    </section>
+    <aside class="side">
+      <h2>Incident queue</h2>
+      <div class="counts">
+        <span class="pill">normal <b id="c-normal">0</b></span>
+        <span class="pill" style="color:var(--review)">review <b id="c-review">0</b></span>
+        <span class="pill" style="color:var(--cheating)">cheating <b id="c-cheating">0</b></span>
+      </div>
+      <div class="queue" id="queue">
+        <div class="empty">Waiting for the first tick&hellip;</div>
+      </div>
+      <div class="calib">
+        <h2 style="padding:0 0 4px">Calibration</h2>
+        <div class="slider">
+          <label><span>alpha_gain</span><b id="l-alpha">--</b></label>
+          <input id="s-alpha" type="range" min="1" max="80" step="0.5" />
+        </div>
+        <div class="slider">
+          <label><span>beta_decay</span><b id="l-beta">--</b></label>
+          <input id="s-beta" type="range" min="0.5" max="40" step="0.5" />
+        </div>
+        <div class="slider">
+          <label><span>Device proximity &tau; (tau_prox)</span><b id="l-tau">--</b></label>
+          <input id="s-tau" type="range" min="0.1" max="5" step="0.05" />
+        </div>
+      </div>
+    </aside>
+  </div>
+<script>
+  const ackIds = new Set();
+  const $ = (id) => document.getElementById(id);
+
+  function stateLabel(s) { return s === "CHEATING_RISK" ? "CHEATING RISK" : s; }
+
+  function render(data) {
+    const t = data.telemetry;
+    if (t) {
+      $("fps").textContent = t.fps.toFixed(1);
+      $("tracked").textContent = t.tracked;
+      $("source").textContent = t.source;
+      $("c-normal").textContent = t.normal;
+      $("c-review").textContent = t.review;
+      $("c-cheating").textContent = t.cheating;
+    }
+    const queue = $("queue");
+    const rows = data.students || [];
+    if (rows.length === 0) {
+      queue.innerHTML = '<div class="empty">No students in frame.</div>';
+      return;
+    }
+    const html = rows.map((r) => {
+      const risk = Math.max(0, Math.min(100, r.risk));
+      const acked = ackIds.has(r.track_id) ? " ack" : "";
+      return `
+        <div class="row${acked}" data-tid="${r.track_id}">
+          <span class="dot ${r.state}" title="${r.state}"></span>
+          <div class="meta">
+            <div class="id">Student #${r.track_id}
+              <span class="sub">&middot; ${stateLabel(r.state)} &middot;
+              risk ${r.risk.toFixed(1)}</span></div>
+            <div class="bar ${r.state}"><span style="width:${risk}%"></span></div>
+          </div>
+          <div class="btns">
+            <button class="btn verify" data-act="verify">Verify</button>
+            <button class="btn dismiss" data-act="dismiss">Dismiss</button>
+          </div>
+        </div>`;
+    }).join("");
+    queue.innerHTML = html;
+    queue.querySelectorAll(".btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const row = e.target.closest(".row");
+        if (!row) return;
+        const tid = Number(row.dataset.tid);
+        ackIds.add(tid);
+        row.classList.add("ack");
+      });
+    });
+  }
+
+  function startWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws.onmessage = (ev) => {
+      try { render(JSON.parse(ev.data)); } catch (e) { /* ignore malformed frames */ }
+    };
+    ws.onclose = () => setTimeout(startWs, 1000);
+  }
+  startWs();
+
+  async function loadCalibration() {
+    const r = await fetch("/calibration");
+    const c = await r.json();
+    setSlider("s-alpha", "l-alpha", c.alpha_gain);
+    setSlider("s-beta", "l-beta", c.beta_decay);
+    setSlider("s-tau", "l-tau", c.tau_prox);
+  }
+  function setSlider(sid, lid, v) {
+    $(sid).value = v;
+    $(lid).textContent = Number(v).toFixed(2);
+  }
+  let pending = null;
+  function wireSlider(sid, lid, key) {
+    const el = $(sid);
+    el.addEventListener("input", () => {
+      $(lid).textContent = Number(el.value).toFixed(2);
+      clearTimeout(pending);
+      pending = setTimeout(async () => {
+        const body = { [key]: Number(el.value) };
+        try {
+          const r = await fetch("/calibration",
+            { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body) });
+          if (r.ok) {
+            const c = await r.json();
+            $("l-alpha").textContent = Number(c.alpha_gain).toFixed(2);
+            $("l-beta").textContent = Number(c.beta_decay).toFixed(2);
+            $("l-tau").textContent = Number(c.tau_prox).toFixed(2);
+          }
+        } catch (e) { /* network hiccup; next edit retries */ }
+      }, 150);
+    });
+  }
+  wireSlider("s-alpha", "l-alpha", "alpha_gain");
+  wireSlider("s-beta", "l-beta", "beta_decay");
+  wireSlider("s-tau", "l-tau", "tau_prox");
+  loadCalibration();
+</script>
+</body>
+</html>

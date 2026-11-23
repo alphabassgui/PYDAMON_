@@ -20,6 +20,8 @@ from pydamon.analytics.temporal import RiskEngine
 from pydamon.config_schema import AppConfig, load_config
 from pydamon.ingestion.stream_reader import StreamReader
 from pydamon.pipeline import Pipeline, PipelineOutput
+from pydamon.server import OperatorState
+from pydamon.server import serve as serve_web
 from pydamon.storage.clip_recorder import ClipRecorder
 from pydamon.storage.database import EventDatabase
 from pydamon.storage.evidence import EvidencePolicy
@@ -145,12 +147,6 @@ def main(argv: list[str] | None = None) -> int:
     cfg = _apply_device_override(load_config(args.config), args.device)
     source = _parse_source(args.source)
 
-    if args.web:
-        print(
-            "[pydamon] --web: the web console arrives in a later slice; "
-            "continuing with the local HUD."
-        )
-
     reader = StreamReader(source, cfg)
     reader.start()
 
@@ -163,10 +159,19 @@ def main(argv: list[str] | None = None) -> int:
     risk_engine = RiskEngine(
         cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_presence
     )
-    hud = HudRenderer(cfg.hud) if args.show_hud else None
-    window = _Window(cfg) if hud is not None else None
+    # A HudRenderer is needed whenever we want an annotated frame — either for
+    # the local cv2 window or for the web console's MJPEG stream.
+    hud = HudRenderer(cfg.hud) if (args.show_hud or args.web) else None
+    window = _Window(cfg) if args.show_hud else None
     if window is not None:
         window.create()
+    operator_state: OperatorState | None = None
+    if args.web:
+        operator_state = OperatorState()
+        serve_web(operator_state, risk_engine, cfg.server)
+        print(
+            f"[pydamon] web console at http://{cfg.server.host}:{cfg.server.port}/"
+        )
     pipeline = Pipeline(
         detector=detector,
         tracker=tracker,
@@ -221,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             frame_idx += 1
 
             display_frame = frame
-            if hud is not None and window is not None:
+            if hud is not None:
                 fps_smoothed = _ema_fps(fps_smoothed, dt)
                 telemetry = _build_telemetry(str(source), fps_smoothed, out)
                 display_frame = hud.render(
@@ -232,7 +237,15 @@ def main(argv: list[str] | None = None) -> int:
                     devices=out.devices,
                     telemetry=telemetry,
                 )
-                window.show(display_frame)
+                if window is not None:
+                    window.show(display_frame)
+                if operator_state is not None:
+                    operator_state.publish(
+                        frame=display_frame,
+                        telemetry=telemetry,
+                        statuses=tuple(out.statuses),
+                        t=ts,
+                    )
 
             # Evidence: buffer the (annotated) frame and persist state-entry
             # events, attaching a clip when a student enters CHEATING_RISK.

@@ -20,6 +20,7 @@ Key invariants:
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -67,8 +68,55 @@ class RiskEngine:
     def __init__(self, temporal: TemporalCfg, eviction: EvictionCfg, *, tau_prox: float) -> None:
         self._cfg = temporal
         self._ev_cfg = eviction
-        self._tau_prox = tau_prox
+        # Mutable scalars seeded from config so POST /calibration can retune a
+        # running engine without rebuilding it. The hot path reads these, not
+        # the frozen TemporalCfg.
+        self._alpha_gain = float(temporal.alpha_gain)
+        self._beta_decay = float(temporal.beta_decay)
+        self._beta_occ_decay = float(temporal.beta_occ_decay)
+        self._tau_prox = float(tau_prox)
+        self._cal_lock = threading.Lock()
         self._tracks: dict[int, _TrackState] = {}
+
+    # --------------------------------------------------------------- calibration
+
+    @property
+    def alpha_gain(self) -> float:
+        return self._alpha_gain
+
+    @property
+    def beta_decay(self) -> float:
+        return self._beta_decay
+
+    @property
+    def tau_prox(self) -> float:
+        return self._tau_prox
+
+    def set_calibration(
+        self,
+        *,
+        alpha_gain: float | None = None,
+        beta_decay: float | None = None,
+        tau_prox: float | None = None,
+    ) -> None:
+        """Update one or more live calibration scalars.
+
+        Each supplied value must be a positive finite float; invalid inputs
+        raise ``ValueError`` and leave the engine unchanged.
+        """
+        if alpha_gain is not None and not (alpha_gain > 0.0):
+            raise ValueError(f"alpha_gain must be > 0, got {alpha_gain}")
+        if beta_decay is not None and not (beta_decay > 0.0):
+            raise ValueError(f"beta_decay must be > 0, got {beta_decay}")
+        if tau_prox is not None and not (tau_prox > 0.0):
+            raise ValueError(f"tau_prox must be > 0, got {tau_prox}")
+        with self._cal_lock:
+            if alpha_gain is not None:
+                self._alpha_gain = float(alpha_gain)
+            if beta_decay is not None:
+                self._beta_decay = float(beta_decay)
+            if tau_prox is not None:
+                self._tau_prox = float(tau_prox)
 
     # ------------------------------------------------------------------ public
 
@@ -99,10 +147,10 @@ class RiskEngine:
             sig = assignments.get(tid)
             if sig is not None:
                 instant = self._instantaneous(sig)
-                track.risk += self._cfg.alpha_gain * instant * dt
+                track.risk += self._alpha_gain * instant * dt
             else:
                 observed = bool(wrists_observed.get(tid, False))
-                beta = self._cfg.beta_decay if observed else self._cfg.beta_occ_decay
+                beta = self._beta_decay if observed else self._beta_occ_decay
                 track.risk -= beta * dt
             track.risk = _clamp(track.risk, RISK_MIN, RISK_MAX)
             track.state = self._step_state(track.state, track.risk)

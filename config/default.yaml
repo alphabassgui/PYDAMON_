@@ -69,3 +69,9 @@ display:
   fullscreen_key: "f"
   start_fullscreen: false
   show_fps: true
+server:
+  host: "0.0.0.0"
+  port: 8000
+  jpeg_quality: 75
+  stream_fps: 20.0
+  ws_interval_s: 0.25
