@@ -4,4 +4,4 @@ numpy
 pydantic
 pyyaml
 fastapi
-uvicorn
+uvicorn[standard]
