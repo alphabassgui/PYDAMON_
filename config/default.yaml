@@ -33,17 +33,17 @@ evidence:
   clip_cooldown_seconds: 30.0
   queue_max: 256
 models:
-  object_det: "yolo11s.pt"
+  object_det: "yolo11m.pt"       # larger model — better recall on small/distant phones
   pose: "yolo11s-pose.pt"
   object_det_cpu: "yolo11n.pt"
   pose_cpu: "yolo11n-pose.pt"
 inference:
   device: "auto"
   half: true
-  imgsz: 640
-  object_conf: 0.35
+  imgsz: 960                     # higher input res — catches phones further from the camera
+  object_conf: 0.22              # lower threshold — catches fainter phones (more false positives)
   pose_conf: 0.35
-  detect_every_n: 2
+  detect_every_n: 1              # detect every frame — max responsiveness (costs FPS)
 ingestion:
   stale_timeout_s: 2.0
   reconnect_backoff_base_s: 0.5
