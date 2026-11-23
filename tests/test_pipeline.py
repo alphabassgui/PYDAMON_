@@ -33,8 +33,9 @@ def _objs(
     people: Sequence[TrackedPerson],
     phone_boxes: Sequence[tuple[float, float, float, float]] | None = None,
     phone_scores: Sequence[float] | None = None,
+    phone_kinds: Sequence[str] | None = None,
 ) -> TrackedObjects:
-    """Build a TrackedObjects for one frame (persons + optional phones)."""
+    """Build a TrackedObjects for one frame (persons + optional devices)."""
     pb = (
         np.zeros((0, 4), dtype=np.float64)
         if not phone_boxes
@@ -45,7 +46,10 @@ def _objs(
         if not phone_scores
         else np.asarray(phone_scores, dtype=np.float64)
     )
-    return TrackedObjects(people=list(people), phone_boxes=pb, phone_scores=ps)
+    kinds = list(phone_kinds) if phone_kinds is not None else ["phone"] * int(pb.shape[0])
+    return TrackedObjects(
+        people=list(people), phone_boxes=pb, phone_scores=ps, phone_kinds=kinds
+    )
 
 
 def _phone_on(wrist: tuple[float, float]) -> tuple[float, float, float, float]:
@@ -118,7 +122,7 @@ def _make_pipeline(
     # Default to stride=1 so the risk-logic tests see one detection per step,
     # regardless of the shipped default in config/default.yaml.
     cfg = _with_stride(cfg, stride)
-    engine = RiskEngine(cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_prox)
+    engine = RiskEngine(cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_presence)
     return Pipeline(detector=detector, tracker=tracker, risk_engine=engine, cfg=cfg)
 
 

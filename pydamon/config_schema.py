@@ -25,6 +25,7 @@ StateName = Literal["NORMAL", "REVIEW", "CHEATING_RISK"]
 class DetectionCfg(_StrictModel):
     person_class_id: int = Field(ge=0)
     phone_class_id: int = Field(ge=0)
+    laptop_class_id: int = Field(ge=0)
 
 
 class KeypointsCfg(_StrictModel):
@@ -32,7 +33,8 @@ class KeypointsCfg(_StrictModel):
 
 
 class SpatialCfg(_StrictModel):
-    tau_prox: float = Field(gt=0.0)
+    tau_prox: float = Field(gt=0.0)  # legacy wrist-proximity gate (assign_phones)
+    tau_presence: float = Field(gt=0.0)  # device-near-student gate (assign_devices)
     torso_scale_bbox_ratio: float = Field(gt=0.0, le=1.0)
 
 

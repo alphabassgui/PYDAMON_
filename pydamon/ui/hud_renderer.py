@@ -9,7 +9,7 @@ from the HUD display label (``CHEATING RISK`` — with a space) by
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import cv2
@@ -37,6 +37,12 @@ STATE_DISPLAY_LABEL: Mapping[State, str] = {
     "NORMAL": "NORMAL",
     "REVIEW": "REVIEW",
     "CHEATING_RISK": "CHEATING RISK",
+}
+
+# Device kind → HUD label.
+DEVICE_DISPLAY_LABEL: Mapping[str, str] = {
+    "phone": "CELL PHONE",
+    "laptop": "LAPTOP",
 }
 
 # Style constants that are not user-tunable (pure visual geometry).
@@ -166,6 +172,8 @@ class HudRenderer:
         self._text_color: tuple[int, int, int] = _bgr(cfg.colors.text)
         self._panel_color: tuple[int, int, int] = _bgr(cfg.colors.panel)
         self._cheating_color: tuple[int, int, int] = self._state_color["CHEATING_RISK"]
+        # Detected devices are drawn immediately (before attribution) in amber.
+        self._device_color: tuple[int, int, int] = self._state_color["REVIEW"]
 
     # ------------------------------------------------------------- lookups
 
@@ -238,6 +246,33 @@ class HudRenderer:
                 cv2.line(frame, sp, wp, color, t, cv2.LINE_AA)
         return frame
 
+    def draw_device_box(self, frame: np.ndarray, device: DetectedPhone) -> np.ndarray:
+        """Draw a box + label around a detected device, before any attribution.
+
+        Gives immediate visual feedback that a phone/laptop was seen, even when
+        it is not yet attributed to a student.
+        """
+        h, w = frame.shape[:2]
+        x1f, y1f, x2f, y2f = device.bbox
+        x1, y1 = _clamp_point(x1f, y1f, w, h)
+        x2, y2 = _clamp_point(x2f, y2f, w, h)
+        if x2 <= x1 or y2 <= y1:
+            return frame
+        cv2.rectangle(frame, (x1, y1), (x2, y2), self._device_color, 1, cv2.LINE_AA)
+        label = f"{DEVICE_DISPLAY_LABEL.get(device.kind, device.kind.upper())} {device.conf:.2f}"
+        ly = y1 - 4 if y1 - 4 > _STATUS_BAR_HEIGHT else y2 + 14
+        cv2.putText(
+            frame,
+            label,
+            (x1, ly),
+            self._font,
+            self._font_scale,
+            self._device_color,
+            _FONT_LINE_THICKNESS,
+            cv2.LINE_AA,
+        )
+        return frame
+
     def draw_phone_vector(
         self,
         frame: np.ndarray,
@@ -250,9 +285,13 @@ class HudRenderer:
         kp = tracked.keypoints
         lwc = float(kp[L_WRIST, 2])
         rwc = float(kp[R_WRIST, 2])
+        # Anchor at the most-confident wrist if one is visible; otherwise fall
+        # back to the student's bbox centre, so the link always draws under the
+        # presence-based association (which does not require a wrist).
         if lwc <= 0.0 and rwc <= 0.0:
-            return frame
-        if lwc >= rwc:
+            bx1, by1, bx2, by2 = tracked.bbox
+            wrist_xy = (0.5 * (bx1 + bx2), 0.5 * (by1 + by2))
+        elif lwc >= rwc:
             wrist_xy = (float(kp[L_WRIST, 0]), float(kp[L_WRIST, 1]))
         else:
             wrist_xy = (float(kp[R_WRIST, 0]), float(kp[R_WRIST, 1]))
@@ -286,7 +325,7 @@ class HudRenderer:
         status: StudentRiskStatus,
         tracked: TrackedStudent,
         *,
-        phone_conf: float | None = None,
+        device: DetectedPhone | None = None,
     ) -> np.ndarray:
         state_color = self._state_color[status.state]
         label = STATE_DISPLAY_LABEL[status.state]
@@ -294,8 +333,9 @@ class HudRenderer:
             (label, state_color),
             (f"ID: {status.track_id} | RISK: {status.risk:.0f}%", self._text_color),
         ]
-        if phone_conf is not None:
-            lines.append((f"DEVICE: CELL PHONE ({phone_conf:.2f})", self._text_color))
+        if device is not None:
+            dev_label = DEVICE_DISPLAY_LABEL.get(device.kind, device.kind.upper())
+            lines.append((f"DEVICE: {dev_label} ({device.conf:.2f})", self._text_color))
 
         sizes = [
             cv2.getTextSize(text, self._font, self._font_scale, _FONT_LINE_THICKNESS)[0]
@@ -380,7 +420,11 @@ class HudRenderer:
         tracked: Mapping[int, TrackedStudent],
         phone_by_track: Mapping[int, DetectedPhone],
         telemetry: HudTelemetry,
+        devices: Sequence[DetectedPhone] = (),
     ) -> np.ndarray:
+        # Every detected device gets a box immediately, attributed or not.
+        for device in devices:
+            self.draw_device_box(frame, device)
         for tid, status in statuses.items():
             ts = tracked.get(tid)
             if ts is None:
@@ -389,9 +433,7 @@ class HudRenderer:
             phone = phone_by_track.get(tid)
             if phone is not None:
                 self.draw_phone_vector(frame, phone, ts)
-            self.draw_callout(
-                frame, status, ts, phone_conf=phone.conf if phone is not None else None
-            )
+            self.draw_callout(frame, status, ts, device=phone)
         self.draw_status_bar(frame, telemetry)
         return frame
 

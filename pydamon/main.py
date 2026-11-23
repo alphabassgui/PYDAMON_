@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[pydamon] model warmup skipped: {exc}")
     tracker = PersonTracker(detector, cfg)
     risk_engine = RiskEngine(
-        cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_prox
+        cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_presence
     )
     hud = HudRenderer(cfg.hud) if args.show_hud else None
     window = _Window(cfg) if hud is not None else None
@@ -205,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
                     statuses={s.track_id: s for s in out.statuses},
                     tracked=out.tracked,
                     phone_by_track=out.phone_by_track,
+                    devices=out.devices,
                     telemetry=telemetry,
                 )
                 window.show(canvas)

@@ -1,10 +1,12 @@
 detection:
   person_class_id: 0
   phone_class_id: 67
+  laptop_class_id: 63
 keypoints:
   tau_kp: 0.35
 spatial:
   tau_prox: 2.5
+  tau_presence: 1.0
   torso_scale_bbox_ratio: 0.55
 temporal:
   alpha_gain: 28.0

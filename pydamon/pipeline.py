@@ -19,7 +19,7 @@ from pydamon.analytics.contracts import (
     StudentRiskStatus,
     TrackedStudent,
 )
-from pydamon.analytics.spatial import assign_phones
+from pydamon.analytics.spatial import assign_devices
 from pydamon.analytics.temporal import PhoneSignal, RiskEngine
 from pydamon.config_schema import AppConfig
 from pydamon.vision.detector import PoseDetections
@@ -41,6 +41,7 @@ class PipelineOutput:
     statuses: list[StudentRiskStatus]
     tracked: dict[int, TrackedStudent]
     phone_by_track: dict[int, DetectedPhone]
+    devices: list[DetectedPhone]  # every detected device this frame (for the HUD)
 
 
 @dataclass(slots=True)
@@ -52,6 +53,7 @@ class _StepCache:
     tracked: dict[int, TrackedStudent]
     present_track_ids: set[int]
     wrists_observed: dict[int, bool]
+    devices: list[DetectedPhone]
 
 
 class Pipeline:
@@ -104,6 +106,7 @@ class Pipeline:
             statuses=list(snapshot.values()),
             tracked=cache.tracked,
             phone_by_track=cache.phone_by_track,
+            devices=cache.devices,
         )
 
     def _detect(
@@ -123,30 +126,33 @@ class Pipeline:
             pose=pose,
             phone_boxes=phone_boxes,
             phone_scores=phone_scores,
+            phone_kinds=tracked.phone_kinds,
             frame_idx=frame_idx,
             t=now,
             cfg=self._cfg,
         )
 
-        result = assign_phones(
+        # Presence-based: a device near a student (not only at the wrist) starts
+        # risk, attributed to the nearest student.
+        device_assignments = assign_devices(
             assembled.students,
             assembled.phones,
+            tau_presence=self._cfg.spatial.tau_presence,
             tau_kp=self._cfg.keypoints.tau_kp,
-            tau_prox=self._cfg.spatial.tau_prox,
             torso_scale_bbox_ratio=self._cfg.spatial.torso_scale_bbox_ratio,
         )
 
-        # Strongest (smallest d_norm) signal per track, mirrored into
-        # phone_by_track for the HUD.
+        # Strongest (smallest normalized distance) device per track, mirrored
+        # into phone_by_track for the HUD vector/callout.
         assignments: dict[int, PhoneSignal] = {}
         phone_by_track: dict[int, DetectedPhone] = {}
-        for pa in result.assignments:
-            existing = assignments.get(pa.track_id)
-            if existing is None or pa.d_norm < existing.d_norm:
-                assignments[pa.track_id] = PhoneSignal(
-                    d_norm=pa.d_norm, c_phone=pa.c_phone
+        for da in device_assignments:
+            existing = assignments.get(da.track_id)
+            if existing is None or da.d_pres < existing.d_norm:
+                assignments[da.track_id] = PhoneSignal(
+                    d_norm=da.d_pres, c_phone=da.c_device
                 )
-                phone_by_track[pa.track_id] = assembled.phones[pa.phone_idx]
+                phone_by_track[da.track_id] = assembled.phones[da.device_idx]
 
         present_track_ids = {s.track_id for s in assembled.students}
         wrists_observed: dict[int, bool] = {}
@@ -161,6 +167,7 @@ class Pipeline:
         return _StepCache(
             assignments=assignments,
             phone_by_track=phone_by_track,
+            devices=assembled.phones,
             tracked={s.track_id: s for s in assembled.students},
             present_track_ids=present_track_ids,
             wrists_observed=wrists_observed,

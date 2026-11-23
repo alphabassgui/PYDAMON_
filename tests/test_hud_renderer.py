@@ -13,6 +13,7 @@ from pydamon.analytics.contracts import (
     L_HIP,
     R_HIP,
     R_SHOULDER,
+    DetectedPhone,
     StudentRiskStatus,
 )
 from pydamon.config_schema import AppConfig
@@ -242,12 +243,30 @@ def test_draw_phone_vector_with_phone_mutates(
 # ------------------------------------------------------------- draw_callout
 
 
+def test_draw_device_box_paints_in_device_color(
+    cfg: AppConfig, frame: np.ndarray
+) -> None:
+    renderer = HudRenderer(cfg.hud)
+    device = DetectedPhone(
+        bbox=(200.0, 200.0, 240.0, 240.0),
+        conf=0.9,
+        center=(220.0, 220.0),
+        frame_idx=0,
+        t=0.0,
+        kind="laptop",
+    )
+    renderer.draw_device_box(frame, device)
+    amber = np.array(renderer.state_color("REVIEW"), dtype=np.uint8)
+    assert np.any(np.all(frame == amber, axis=-1))
+
+
 def test_draw_callout_mutates(renderer: HudRenderer, frame: np.ndarray) -> None:
     before_sum = int(frame.sum())
     ts = make_student(
         track_id=3, bbox=(80.0, 200.0, 240.0, 400.0), keypoints=make_keypoints()
     )
-    renderer.draw_callout(frame, _status(3, "REVIEW", 48.0), ts, phone_conf=0.77)
+    device = make_phone(center=(160.0, 300.0), conf=0.77)
+    renderer.draw_callout(frame, _status(3, "REVIEW", 48.0), ts, device=device)
     assert int(frame.sum()) > before_sum
 
 

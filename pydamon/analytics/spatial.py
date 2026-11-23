@@ -1,14 +1,18 @@
-"""Pure spatial assignment of phones to student wrists.
+"""Pure spatial assignment of devices (phones / laptops) to students.
 
-Zero OpenCV / UI / IO imports. Everything is NumPy plus dataclasses. Given
-the per-frame tracked students and detected phones, this module computes the
-scale-normalized wrist-to-phone distance ``d_norm`` and produces the
-phone→(student, wrist) assignment per the invariants doc:
+Zero OpenCV / UI / IO imports. Everything is NumPy plus dataclasses.
 
-* Only wrists with confidence ``>= tau_kp`` are eligible.
-* Each phone goes to the eligible wrist that minimizes ``d_norm`` iff that
-  minimum is ``<= tau_prox``; otherwise the phone is an ``unassigned_device``.
-* **No bbox-overlap fallback is ever used.**
+Two association strategies live here:
+
+* :func:`assign_devices` — **presence-based** (the hot-path default). A device
+  is attributed to the nearest student by point-to-bbox distance, normalized
+  by that student's torso scale, within ``tau_presence``. No wrist is
+  required, so risk starts as soon as a phone/laptop appears near a student.
+  This is the owner-chosen behaviour (2026-11) that supersedes the original
+  wrist-first invariant.
+* :func:`assign_phones` — the original **wrist-first** strategy (each phone to
+  the nearest eligible wrist within ``tau_prox``), retained as a utility and
+  for the wrist-vector math; no longer on the risk hot path.
 """
 
 from __future__ import annotations
@@ -101,6 +105,73 @@ def _eligible_wrists(
             out.append((s.track_id, "L", (float(lw[0]), float(lw[1]))))
         if float(rw[2]) >= tau_kp:
             out.append((s.track_id, "R", (float(rw[0]), float(rw[1]))))
+    return out
+
+
+@dataclass(slots=True, frozen=True)
+class DeviceAssignment:
+    """One device attributed to one student by body proximity (no wrist)."""
+
+    device_idx: int
+    track_id: int
+    d_pres: float  # point-to-bbox distance, normalized by torso scale
+    c_device: float
+
+
+def point_to_bbox_distance(point: tuple[float, float], bbox: BBox) -> float:
+    """Euclidean distance from a point to an axis-aligned box (0 if inside)."""
+    px, py = point
+    x1, y1, x2, y2 = bbox
+    dx = max(x1 - px, 0.0, px - x2)
+    dy = max(y1 - py, 0.0, py - y2)
+    return math.hypot(dx, dy)
+
+
+def assign_devices(
+    students: Sequence[TrackedStudent],
+    devices: Sequence[DetectedPhone],
+    *,
+    tau_presence: float,
+    tau_kp: float,
+    torso_scale_bbox_ratio: float,
+) -> list[DeviceAssignment]:
+    """Attribute each device to the nearest student within ``tau_presence``.
+
+    Presence-based: distance is from the device centre to the student's
+    bounding box (0 when the device sits inside it), normalized by the
+    student's torso scale so front/back rows are judged fairly. A device
+    whose nearest normalized distance exceeds ``tau_presence`` is dropped.
+    Pure and deterministic. No wrist keypoint is required.
+    """
+    scales: dict[int, float] = {
+        s.track_id: torso_scale(
+            s.keypoints,
+            s.bbox,
+            tau_kp=tau_kp,
+            torso_scale_bbox_ratio=torso_scale_bbox_ratio,
+        )
+        for s in students
+    }
+    out: list[DeviceAssignment] = []
+    for d_idx, device in enumerate(devices):
+        best: tuple[float, int] | None = None
+        for s in students:
+            scale = scales.get(s.track_id, 0.0)
+            if scale <= 0.0:
+                continue
+            d_pres = point_to_bbox_distance(device.center, s.bbox) / scale
+            if best is None or d_pres < best[0]:
+                best = (d_pres, s.track_id)
+        if best is None or best[0] > tau_presence:
+            continue
+        out.append(
+            DeviceAssignment(
+                device_idx=d_idx,
+                track_id=best[1],
+                d_pres=best[0],
+                c_device=float(device.conf),
+            )
+        )
     return out
 
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -43,13 +43,16 @@ class TrackedPerson:
 class TrackedObjects:
     """Everything the single object-model pass yields for one frame.
 
-    Persons carry stable ByteTrack IDs; phones are plain detections (we do
-    not need an ID for a phone — it is attributed to a wrist downstream).
+    Persons carry stable ByteTrack IDs. ``phone_*`` arrays carry every
+    monitored device (phones and laptops) as plain detections — no ID needed,
+    they are attributed to the nearest student downstream. ``phone_kinds[i]``
+    is the device kind ("phone" | "laptop") for row ``i``.
     """
 
     people: list[TrackedPerson]
-    phone_boxes: np.ndarray  # (Nph, 4) xyxy
-    phone_scores: np.ndarray  # (Nph,)
+    phone_boxes: np.ndarray  # (Nd, 4) xyxy — all monitored devices
+    phone_scores: np.ndarray  # (Nd,)
+    phone_kinds: list[str]  # (Nd,) "phone" | "laptop"
 
 
 def iou_xyxy(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
@@ -146,6 +149,7 @@ def assemble_tracked_students(
     frame_idx: int,
     t: float,
     cfg: AppConfig,
+    phone_kinds: Sequence[str] | None = None,
 ) -> AssembledFrame:
     """Build the per-frame analytics payload from tracker + pose + phones.
 
@@ -196,8 +200,10 @@ def assemble_tracked_students(
         )
 
     phones: list[DetectedPhone] = []
-    for bbox, score in zip(phone_boxes, phone_scores, strict=True):
+    kinds = list(phone_kinds) if phone_kinds is not None else ["phone"] * len(phone_scores)
+    for bbox, score, kind in zip(phone_boxes, phone_scores, kinds, strict=True):
         bbox_t: BBox = (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
+        device_kind: Literal["phone", "laptop"] = "laptop" if kind == "laptop" else "phone"
         phones.append(
             DetectedPhone(
                 bbox=bbox_t,
@@ -205,6 +211,7 @@ def assemble_tracked_students(
                 center=_phone_center(bbox_t),
                 frame_idx=frame_idx,
                 t=t,
+                kind=device_kind,
             )
         )
 
@@ -248,6 +255,7 @@ class PersonTracker:
             classes=[
                 self._cfg.detection.person_class_id,
                 self._cfg.detection.phone_class_id,
+                self._cfg.detection.laptop_class_id,
             ],
             verbose=False,
             **self._detector.precision_kwargs(),
@@ -256,20 +264,23 @@ class PersonTracker:
             results,
             person_cls=self._cfg.detection.person_class_id,
             phone_cls=self._cfg.detection.phone_class_id,
+            laptop_cls=self._cfg.detection.laptop_class_id,
         )
 
 
-def _split_tracked(results: Any, *, person_cls: int, phone_cls: int) -> TrackedObjects:
-    """Split one tracked frame into ID'd persons and plain phone detections."""
+def _split_tracked(
+    results: Any, *, person_cls: int, phone_cls: int, laptop_cls: int
+) -> TrackedObjects:
+    """Split one tracked frame into ID'd persons and plain device detections."""
     empty_boxes = np.zeros((0, 4), dtype=np.float64)
     empty_scores = np.zeros((0,), dtype=np.float64)
     seq = list(results)
     if not seq:
-        return TrackedObjects([], empty_boxes, empty_scores)
+        return TrackedObjects([], empty_boxes, empty_scores, [])
     res = seq[0]
     boxes = getattr(res, "boxes", None)
     if boxes is None or boxes.xyxy is None or len(boxes) == 0:
-        return TrackedObjects([], empty_boxes, empty_scores)
+        return TrackedObjects([], empty_boxes, empty_scores, [])
 
     xyxy = np.asarray(boxes.xyxy.cpu().numpy(), dtype=np.float64)
     scores = np.asarray(boxes.conf.cpu().numpy(), dtype=np.float64)
@@ -277,7 +288,8 @@ def _split_tracked(results: Any, *, person_cls: int, phone_cls: int) -> TrackedO
     ids = None if boxes.id is None else np.asarray(boxes.id.cpu().numpy(), dtype=np.int64)
 
     people: list[TrackedPerson] = []
-    phone_rows: list[int] = []
+    device_rows: list[int] = []
+    device_kinds: list[str] = []
     for i in range(xyxy.shape[0]):
         c = int(cls[i])
         if c == person_cls:
@@ -293,8 +305,17 @@ def _split_tracked(results: Any, *, person_cls: int, phone_cls: int) -> TrackedO
                 TrackedPerson(track_id=int(ids[i]), bbox=bb, score=float(scores[i]))
             )
         elif c == phone_cls:
-            phone_rows.append(i)
+            device_rows.append(i)
+            device_kinds.append("phone")
+        elif c == laptop_cls:
+            device_rows.append(i)
+            device_kinds.append("laptop")
 
-    phone_boxes = xyxy[phone_rows] if phone_rows else empty_boxes
-    phone_scores = scores[phone_rows] if phone_rows else empty_scores
-    return TrackedObjects(people=people, phone_boxes=phone_boxes, phone_scores=phone_scores)
+    phone_boxes = xyxy[device_rows] if device_rows else empty_boxes
+    phone_scores = scores[device_rows] if device_rows else empty_scores
+    return TrackedObjects(
+        people=people,
+        phone_boxes=phone_boxes,
+        phone_scores=phone_scores,
+        phone_kinds=device_kinds,
+    )

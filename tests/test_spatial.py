@@ -6,7 +6,13 @@ import math
 
 import pytest
 
-from pydamon.analytics.spatial import assign_phones, d_norm, torso_scale
+from pydamon.analytics.spatial import (
+    assign_devices,
+    assign_phones,
+    d_norm,
+    point_to_bbox_distance,
+    torso_scale,
+)
 from tests.conftest import make_keypoints, make_phone, make_student
 
 HIGH_KP = 0.9
@@ -218,3 +224,54 @@ def test_phone_inside_student_bbox_without_eligible_wrist_is_unassigned() -> Non
     )
     assert result.assignments == []
     assert result.unassigned == [0]
+
+
+# ------------------------------------------------ presence-based assign_devices
+
+
+def test_point_to_bbox_distance_zero_inside_and_positive_outside() -> None:
+    bbox = (0.0, 0.0, 100.0, 100.0)
+    assert point_to_bbox_distance((50.0, 50.0), bbox) == 0.0
+    assert point_to_bbox_distance((130.0, 50.0), bbox) == pytest.approx(30.0)
+
+
+def _student_with_scale(track_id: int, bbox: tuple[float, float, float, float]):
+    # Shoulders 100px apart → torso_scale is a predictable 100.0 (> bbox ratio).
+    x1, _, x2, _ = bbox
+    cx = 0.5 * (x1 + x2)
+    kp = make_keypoints(
+        l_shoulder=(cx - 50.0, 100.0, HIGH_KP),
+        r_shoulder=(cx + 50.0, 100.0, HIGH_KP),
+    )
+    return make_student(track_id=track_id, bbox=bbox, keypoints=kp)
+
+
+def test_device_inside_bbox_is_associated() -> None:
+    student = _student_with_scale(1, (0.0, 0.0, 200.0, 300.0))
+    device = make_phone(center=(100.0, 150.0))  # inside the bbox
+    out = assign_devices(
+        [student], [device], tau_presence=1.0, tau_kp=0.35, torso_scale_bbox_ratio=0.55
+    )
+    assert len(out) == 1
+    assert out[0].track_id == 1
+    assert out[0].d_pres == pytest.approx(0.0)
+
+
+def test_far_device_is_unassigned() -> None:
+    student = _student_with_scale(1, (0.0, 0.0, 200.0, 300.0))
+    device = make_phone(center=(1000.0, 1000.0))  # far away
+    out = assign_devices(
+        [student], [device], tau_presence=1.0, tau_kp=0.35, torso_scale_bbox_ratio=0.55
+    )
+    assert out == []
+
+
+def test_device_attributed_to_nearest_student() -> None:
+    a = _student_with_scale(1, (0.0, 0.0, 100.0, 300.0))
+    b = _student_with_scale(2, (400.0, 0.0, 500.0, 300.0))
+    device = make_phone(center=(130.0, 150.0))  # just right of A, far from B
+    out = assign_devices(
+        [a, b], [device], tau_presence=1.0, tau_kp=0.35, torso_scale_bbox_ratio=0.55
+    )
+    assert len(out) == 1
+    assert out[0].track_id == 1

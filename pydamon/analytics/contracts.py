@@ -45,13 +45,14 @@ class TrackedStudent:
 
 @dataclass(slots=True)
 class DetectedPhone:
-    """A phone detection at one frame."""
+    """A monitored-device detection at one frame (a phone or a laptop)."""
 
     bbox: BBox
     conf: float
     center: tuple[float, float]
     frame_idx: int
     t: float
+    kind: Literal["phone", "laptop"] = "phone"
 
 
 @dataclass(slots=True)
