@@ -32,6 +32,7 @@ def status_payload(statuses: Iterable[StudentRiskStatus]) -> list[dict[str, Any]
             "track_id": int(s.track_id),
             "risk": round(float(s.risk), 2),
             "state": s.state,
+            "reason": s.reason,
             "last_seen_t": round(float(s.last_seen_t), 3),
         }
         for s in ordered

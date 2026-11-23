@@ -19,6 +19,7 @@ from pydamon.analytics.contracts import (
     StudentRiskStatus,
     TrackedStudent,
 )
+from pydamon.analytics.head import looking_away_magnitude
 from pydamon.analytics.spatial import assign_devices
 from pydamon.analytics.temporal import PhoneSignal, RiskEngine
 from pydamon.config_schema import AppConfig
@@ -53,6 +54,7 @@ class _StepCache:
     tracked: dict[int, TrackedStudent]
     present_track_ids: set[int]
     wrists_observed: dict[int, bool]
+    head_signals: dict[int, float]
     devices: list[DetectedPhone]
 
 
@@ -101,6 +103,7 @@ class Pipeline:
             assignments=cache.assignments,
             present_track_ids=cache.present_track_ids,
             wrists_observed=cache.wrists_observed,
+            head_signals=cache.head_signals,
         )
         return PipelineOutput(
             statuses=list(snapshot.values()),
@@ -164,6 +167,15 @@ class Pipeline:
         ):
             wrists_observed[student.track_id] = lw is not None or rw is not None
 
+        tau_kp = self._cfg.keypoints.tau_kp
+        tau_yaw = self._cfg.head.tau_yaw
+        head_signals: dict[int, float] = {
+            s.track_id: looking_away_magnitude(
+                s.keypoints, tau_kp=tau_kp, tau_yaw=tau_yaw
+            )
+            for s in assembled.students
+        }
+
         return _StepCache(
             assignments=assignments,
             phone_by_track=phone_by_track,
@@ -171,4 +183,5 @@ class Pipeline:
             tracked={s.track_id: s for s in assembled.students},
             present_track_ids=present_track_ids,
             wrists_observed=wrists_observed,
+            head_signals=head_signals,
         )

@@ -14,6 +14,11 @@ from typing import Literal
 import numpy as np
 
 # COCO 17-keypoint indices used by Ultralytics YOLO pose models.
+NOSE: int = 0
+L_EYE: int = 1
+R_EYE: int = 2
+L_EAR: int = 3
+R_EAR: int = 4
 L_SHOULDER: int = 5
 R_SHOULDER: int = 6
 L_ELBOW: int = 7
@@ -25,6 +30,10 @@ R_HIP: int = 12
 
 # Internal state (never shown to users — UI translates to display strings).
 State = Literal["NORMAL", "REVIEW", "CHEATING_RISK"]
+
+# Why a track is non-NORMAL — surfaced to the HUD callout and /ws payload.
+# ``NONE`` is used while a track is NORMAL (no active reason).
+Reason = Literal["NONE", "DEVICE", "LOOKING_AROUND"]
 
 # Bounding box: (x1, y1, x2, y2) in pixels, top-left origin.
 BBox = tuple[float, float, float, float]
@@ -63,3 +72,4 @@ class StudentRiskStatus:
     risk: float  # clamped to [0, 100]
     state: State
     last_seen_t: float
+    reason: Reason = "NONE"

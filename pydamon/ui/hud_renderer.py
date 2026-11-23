@@ -23,6 +23,7 @@ from pydamon.analytics.contracts import (
     R_SHOULDER,
     R_WRIST,
     DetectedPhone,
+    Reason,
     State,
     StudentRiskStatus,
     TrackedStudent,
@@ -43,6 +44,13 @@ STATE_DISPLAY_LABEL: Mapping[State, str] = {
 DEVICE_DISPLAY_LABEL: Mapping[str, str] = {
     "phone": "CELL PHONE",
     "laptop": "LAPTOP",
+}
+
+# Reason → HUD label. Underscore→space for the same reason as the state map.
+REASON_DISPLAY_LABEL: Mapping[Reason, str] = {
+    "NONE": "",
+    "DEVICE": "DEVICE",
+    "LOOKING_AROUND": "LOOKING AROUND",
 }
 
 # Style constants that are not user-tunable (pure visual geometry).
@@ -336,6 +344,9 @@ class HudRenderer:
         if device is not None:
             dev_label = DEVICE_DISPLAY_LABEL.get(device.kind, device.kind.upper())
             lines.append((f"DEVICE: {dev_label} ({device.conf:.2f})", self._text_color))
+        reason_label = REASON_DISPLAY_LABEL.get(status.reason, "")
+        if reason_label:
+            lines.append((f"REASON: {reason_label}", state_color))
 
         sizes = [
             cv2.getTextSize(text, self._font, self._font_scale, _FONT_LINE_THICKNESS)[0]

@@ -113,6 +113,10 @@
   const $ = (id) => document.getElementById(id);
 
   function stateLabel(s) { return s === "CHEATING_RISK" ? "CHEATING RISK" : s; }
+  function reasonLabel(r) {
+    if (!r || r === "NONE") return "";
+    return r === "LOOKING_AROUND" ? "LOOKING AROUND" : r;
+  }
 
   function render(data) {
     const t = data.telemetry;
@@ -138,7 +142,7 @@
           <span class="dot ${r.state}" title="${r.state}"></span>
           <div class="meta">
             <div class="id">Student #${r.track_id}
-              <span class="sub">&middot; ${stateLabel(r.state)} &middot;
+              <span class="sub">&middot; ${stateLabel(r.state)}${reasonLabel(r.reason) ? " &middot; " + reasonLabel(r.reason) : ""} &middot;
               risk ${r.risk.toFixed(1)}</span></div>
             <div class="bar ${r.state}"><span style="width:${risk}%"></span></div>
           </div>

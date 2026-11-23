@@ -157,7 +157,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[pydamon] model warmup skipped: {exc}")
     tracker = PersonTracker(detector, cfg)
     risk_engine = RiskEngine(
-        cfg.temporal, cfg.eviction, tau_prox=cfg.spatial.tau_presence
+        cfg.temporal,
+        cfg.eviction,
+        tau_prox=cfg.spatial.tau_presence,
+        head_weight=cfg.head.head_weight,
     )
     # A HudRenderer is needed whenever we want an annotated frame — either for
     # the local cv2 window or for the web console's MJPEG stream.

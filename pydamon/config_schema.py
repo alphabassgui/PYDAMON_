@@ -32,6 +32,15 @@ class KeypointsCfg(_StrictModel):
     tau_kp: float = Field(gt=0.0, le=1.0)
 
 
+class HeadCfg(_StrictModel):
+    # Nose offset from the ear/eye midline (fraction of half-span) at which
+    # we start counting the head as "looking away".
+    tau_yaw: float = Field(ge=0.0, lt=1.0)
+    # Weight of the head signal when combined with the device signal:
+    # ``I = max(I_device, head_weight * h)``.
+    head_weight: float = Field(ge=0.0, le=1.0)
+
+
 class SpatialCfg(_StrictModel):
     tau_prox: float = Field(gt=0.0)  # legacy wrist-proximity gate (assign_phones)
     tau_presence: float = Field(gt=0.0)  # device-near-student gate (assign_devices)
@@ -143,6 +152,7 @@ class ServerCfg(_StrictModel):
 class AppConfig(_StrictModel):
     detection: DetectionCfg
     keypoints: KeypointsCfg
+    head: HeadCfg
     spatial: SpatialCfg
     temporal: TemporalCfg
     tracking: TrackingCfg

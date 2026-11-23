@@ -31,6 +31,16 @@ camera ─▶ StreamReader ─▶ YOLO detect + pose ─▶ ByteTrack ─▶ dev
   decays otherwise, projected onto a hysteretic three-state machine. A single
   frame can **never** jump a student straight to CHEATING RISK — escalation
   takes sustained evidence.
+- **Head-turn signal ("looking around")** — a pure estimator reads the nose
+  and eye/ear keypoints the pose model already emits, and raises an
+  independent per-frame suspicion when a student's head is turned off the
+  midline. It is folded into the same gradual accumulator via
+  `I = max(I_device, head_weight * h)`, so hysteresis still rules out
+  single-frame jumps. **REVIEW-cap policy:** a head turn alone can escalate
+  a student up to **REVIEW** (amber) but never to **CHEATING RISK** — the
+  CHEATING promotion requires the device signal to be the active driver.
+  The HUD callout and `/ws` payload surface a `reason` (`DEVICE` or
+  `LOOKING AROUND`).
 - **Evidence** — on entering REVIEW or CHEATING RISK an event row is written to
   SQLite; on entering CHEATING RISK a pre/post-roll MP4 clip is saved. All disk
   and network IO runs on background threads, never on the frame loop.
@@ -228,8 +238,7 @@ stays pure (no OpenCV/IO) so tests run without a GPU or display.
   phones. Robust hall-scale detection needs good lighting, a high-res camera, a
   larger model at high `imgsz`, and ideally **tiled inference** and a detector
   **fine-tuned on real exam footage**.
-- **Planned:** tiled/high-res detection, a head-turn ("looking around") signal,
-  and final integration polish.
+- **Planned:** tiled/high-res detection and final integration polish.
 
 ---
 

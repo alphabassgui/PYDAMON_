@@ -4,6 +4,9 @@ detection:
   laptop_class_id: 63
 keypoints:
   tau_kp: 0.35
+head:
+  tau_yaw: 0.35                  # nose-off-midline threshold at which "looking away" starts
+  head_weight: 0.8               # head signal weight when folded into I via max(device, w*h)
 spatial:
   tau_prox: 2.5
   tau_presence: 1.0
