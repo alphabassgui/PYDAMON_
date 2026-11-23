@@ -88,6 +88,7 @@ def _fast_cfg(cfg: AppConfig) -> AppConfig:
         reconnect_backoff_base_s=0.01,
         reconnect_backoff_max_s=0.05,
         reconnect_backoff_factor=2.0,
+        capture_buffer_size=1,
     )
     return cfg.model_copy(update={"ingestion": fast})
 
@@ -125,6 +126,7 @@ def test_backoff_zero_returns_base() -> None:
         reconnect_backoff_base_s=0.5,
         reconnect_backoff_max_s=10.0,
         reconnect_backoff_factor=2.0,
+        capture_buffer_size=1,
     )
     assert backoff_schedule(0, cfg) == pytest.approx(0.5)
 
@@ -135,6 +137,7 @@ def test_backoff_grows_and_caps() -> None:
         reconnect_backoff_base_s=0.5,
         reconnect_backoff_max_s=3.0,
         reconnect_backoff_factor=2.0,
+        capture_buffer_size=1,
     )
     assert backoff_schedule(1, cfg) == pytest.approx(1.0)
     assert backoff_schedule(2, cfg) == pytest.approx(2.0)
@@ -148,6 +151,7 @@ def test_backoff_rejects_negative() -> None:
         reconnect_backoff_base_s=0.5,
         reconnect_backoff_max_s=3.0,
         reconnect_backoff_factor=2.0,
+        capture_buffer_size=1,
     )
     with pytest.raises(ValueError):
         backoff_schedule(-1, cfg)

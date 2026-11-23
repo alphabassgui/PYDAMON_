@@ -117,6 +117,7 @@ class IngestionCfg(_StrictModel):
     reconnect_backoff_base_s: float = Field(gt=0.0)
     reconnect_backoff_max_s: float = Field(gt=0.0)
     reconnect_backoff_factor: float = Field(gt=1.0)
+    capture_buffer_size: int = Field(ge=1)  # cv2 CAP_PROP_BUFFERSIZE; 1 = lowest latency
 
 
 def _validate_bgr(value: list[int]) -> list[int]:

@@ -58,6 +58,7 @@ ingestion:
   reconnect_backoff_base_s: 0.5
   reconnect_backoff_max_s: 10.0
   reconnect_backoff_factor: 2.0
+  capture_buffer_size: 1
 hud:
   colors:
     normal:   [129, 185, 16]

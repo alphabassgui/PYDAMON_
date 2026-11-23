@@ -92,10 +92,18 @@ class LatestFrameBuffer:
             return self._frame, self._ts
 
 
-def _default_capture_factory(source: int | str) -> CaptureLike:
+def _default_capture_factory(source: int | str, buffer_size: int = 1) -> CaptureLike:
     import cv2  # lazy so tests never import cv2
 
-    return cv2.VideoCapture(source)
+    cap = cv2.VideoCapture(source)
+    # Keep the internal buffer tiny so network (RTSP/MJPEG) streams stay live
+    # instead of accumulating latency when inference is slower than the feed.
+    # Some backends ignore this; it is a hint, never required.
+    try:
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, int(buffer_size))
+    except Exception:
+        pass
+    return cap
 
 
 class StreamReader:
@@ -117,9 +125,16 @@ class StreamReader:
         self._source = source
         self._cfg = cfg
         self._ing = cfg.ingestion
-        self._factory: Callable[[int | str], CaptureLike] = (
-            capture_factory if capture_factory is not None else _default_capture_factory
-        )
+        self._factory: Callable[[int | str], CaptureLike]
+        if capture_factory is not None:
+            self._factory = capture_factory
+        else:
+            buffer_size = cfg.ingestion.capture_buffer_size
+
+            def _factory(src: int | str) -> CaptureLike:
+                return _default_capture_factory(src, buffer_size)
+
+            self._factory = _factory
         self._kind: SourceKind = classify_source(source)
 
         self._buffer = LatestFrameBuffer()
