@@ -16,13 +16,20 @@ the models are the limit. Not part of the live app; not imported anywhere.
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
-import cv2
+# Allow running as a plain script from the repo root
+# (python scripts/diagnose_perf.py): put the repo root on sys.path so the
+# `pydamon` package resolves, just like `python -m` would.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pydamon.config_schema import load_config
-from pydamon.vision.detector import YoloDetector
-from pydamon.vision.tracker import PersonTracker
+import cv2  # noqa: E402
+
+from pydamon.config_schema import load_config  # noqa: E402
+from pydamon.vision.detector import YoloDetector  # noqa: E402
+from pydamon.vision.tracker import PersonTracker  # noqa: E402
 
 _CAPTURE_SECONDS = 3.0
 _INFER_FRAMES = 30
