@@ -24,6 +24,14 @@ eviction:
 evidence:
   clip_on: ["CHEATING_RISK"]
   log_on: ["REVIEW", "CHEATING_RISK"]
+  enabled: true
+  db_path: "data/events.db"
+  clips_dir: "data/clips"
+  clip_pre_seconds: 5.0
+  clip_post_seconds: 3.0
+  clip_fps: 15
+  clip_cooldown_seconds: 30.0
+  queue_max: 256
 models:
   object_det: "yolo11s.pt"
   pose: "yolo11s-pose.pt"

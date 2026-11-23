@@ -76,6 +76,14 @@ class EvictionCfg(_StrictModel):
 class EvidenceCfg(_StrictModel):
     clip_on: list[StateName]
     log_on: list[StateName]
+    enabled: bool
+    db_path: str = Field(min_length=1)
+    clips_dir: str = Field(min_length=1)
+    clip_pre_seconds: float = Field(gt=0.0)
+    clip_post_seconds: float = Field(ge=0.0)
+    clip_fps: int = Field(gt=0)
+    clip_cooldown_seconds: float = Field(ge=0.0)
+    queue_max: int = Field(gt=0)
 
 
 class IngestionCfg(_StrictModel):

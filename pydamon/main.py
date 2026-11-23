@@ -20,6 +20,9 @@ from pydamon.analytics.temporal import RiskEngine
 from pydamon.config_schema import AppConfig, load_config
 from pydamon.ingestion.stream_reader import StreamReader
 from pydamon.pipeline import Pipeline, PipelineOutput
+from pydamon.storage.clip_recorder import ClipRecorder
+from pydamon.storage.database import EventDatabase
+from pydamon.storage.evidence import EvidencePolicy
 from pydamon.ui.hud_renderer import HudRenderer, HudTelemetry
 from pydamon.vision.detector import YoloDetector
 from pydamon.vision.tracker import PersonTracker
@@ -171,6 +174,26 @@ def main(argv: list[str] | None = None) -> int:
         cfg=cfg,
     )
 
+    # Evidence capture (non-blocking): SQLite event log + MP4 clip recorder.
+    database: EventDatabase | None = None
+    recorder: ClipRecorder | None = None
+    policy: EvidencePolicy | None = None
+    if cfg.evidence.enabled:
+        database = EventDatabase(cfg.evidence.db_path, queue_max=cfg.evidence.queue_max)
+        database.start()
+        recorder = ClipRecorder(
+            clips_dir=cfg.evidence.clips_dir,
+            fps=cfg.evidence.clip_fps,
+            pre_seconds=cfg.evidence.clip_pre_seconds,
+            post_seconds=cfg.evidence.clip_post_seconds,
+        )
+        recorder.start()
+        policy = EvidencePolicy(
+            log_on=cfg.evidence.log_on,
+            clip_on=cfg.evidence.clip_on,
+            clip_cooldown_s=cfg.evidence.clip_cooldown_seconds,
+        )
+
     prev_t: float | None = None
     fps_smoothed = 0.0
     frame_idx = 0
@@ -197,10 +220,11 @@ def main(argv: list[str] | None = None) -> int:
             out = pipeline.step(frame, dt=dt, now=ts, frame_idx=frame_idx)
             frame_idx += 1
 
+            display_frame = frame
             if hud is not None and window is not None:
                 fps_smoothed = _ema_fps(fps_smoothed, dt)
                 telemetry = _build_telemetry(str(source), fps_smoothed, out)
-                canvas = hud.render(
+                display_frame = hud.render(
                     frame,
                     statuses={s.track_id: s for s in out.statuses},
                     tracked=out.tracked,
@@ -208,14 +232,29 @@ def main(argv: list[str] | None = None) -> int:
                     devices=out.devices,
                     telemetry=telemetry,
                 )
-                window.show(canvas)
-                if window.poll():
-                    break
+                window.show(display_frame)
+
+            # Evidence: buffer the (annotated) frame and persist state-entry
+            # events, attaching a clip when a student enters CHEATING_RISK.
+            if recorder is not None:
+                recorder.add_frame(display_frame, ts)
+            if policy is not None and database is not None:
+                for rec in policy.update(out.statuses, ts):
+                    if rec.needs_clip and recorder is not None:
+                        rec.clip_path = recorder.trigger(rec.track_id, ts)
+                    database.log(rec)
+
+            if window is not None and window.poll():
+                break
     except KeyboardInterrupt:
         # Ctrl+C is a normal operator exit — swallow the traceback.
         pass
     finally:
         reader.stop()
+        if recorder is not None:
+            recorder.close()
+        if database is not None:
+            database.close()
         if window is not None:
             window.destroy()
 
