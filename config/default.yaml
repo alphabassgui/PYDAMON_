@@ -47,6 +47,12 @@ inference:
   object_conf: 0.22              # lower threshold — catches fainter phones (more false positives)
   pose_conf: 0.35
   detect_every_n: 1              # detect every frame — max responsiveness (costs FPS)
+  tiling:
+    enabled: false               # OFF by default: runs object model rows*cols times per frame
+    rows: 2
+    cols: 2
+    overlap: 0.2
+    nms_iou: 0.5
 ingestion:
   stale_timeout_s: 2.0
   reconnect_backoff_base_s: 0.5

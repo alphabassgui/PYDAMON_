@@ -97,14 +97,34 @@ class FakeTracker:
 
 
 class FakeDetector:
-    def __init__(self, pose_per_frame: Sequence[PoseDetections]) -> None:
+    def __init__(
+        self,
+        pose_per_frame: Sequence[PoseDetections],
+        *,
+        devices_per_tile: Sequence[tuple[np.ndarray, np.ndarray, list[str]]] | None = None,
+    ) -> None:
         self._pose = list(pose_per_frame)
         self._i_pose = 0
+        self._devices = list(devices_per_tile) if devices_per_tile is not None else []
+        self._i_devices = 0
 
     def detect_pose(self, frame: np.ndarray) -> PoseDetections:  # noqa: ARG002
         i = min(self._i_pose, len(self._pose) - 1)
         self._i_pose += 1
         return self._pose[i]
+
+    def detect_devices(
+        self, crop: np.ndarray  # noqa: ARG002
+    ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+        if not self._devices:
+            return (
+                np.zeros((0, 4), dtype=np.float64),
+                np.zeros((0,), dtype=np.float64),
+                [],
+            )
+        i = min(self._i_devices, len(self._devices) - 1)
+        self._i_devices += 1
+        return self._devices[i]
 
 
 def _with_stride(cfg: AppConfig, stride: int) -> AppConfig:
@@ -263,6 +283,51 @@ def test_striding_runs_detection_every_n_frames_but_updates_risk_each_frame(
     # But risk still integrates every frame (cached assignment reused between).
     assert outs[0].statuses[0].risk < outs[-1].statuses[0].risk
     assert outs[-1].statuses[0].risk > 0.0
+
+
+def test_tiling_replaces_tracker_devices_with_merged_tile_detections(
+    cfg: AppConfig,
+) -> None:
+    # Frame is large enough that 2x2 tiles with 0.2 overlap are well-defined.
+    frame = np.zeros((200, 200, 3), dtype=np.uint8)
+    bbox = (10.0, 10.0, 110.0, 190.0)
+    wrist = (60.0, 170.0)
+    tracked = [TrackedPerson(track_id=1, bbox=bbox, score=0.9)]
+    pose = _pose_for([bbox], wrists=[wrist])
+
+    # The tracker's single-pass misses the phone; tiling must still surface it.
+    tracker_objs = _objs(tracked)
+
+    # Each of the 4 tiles returns the same tiny phone in the top-left corner.
+    # After remapping they sit at different full-frame positions; one tile
+    # (the top-left) places the phone right on top of the wrist.
+    tile_phone = (
+        np.array([[55.0, 165.0, 65.0, 175.0]], dtype=np.float64),
+        np.array([0.9], dtype=np.float64),
+        ["phone"],
+    )
+    empty_tile = (
+        np.zeros((0, 4), dtype=np.float64),
+        np.zeros((0,), dtype=np.float64),
+        [],
+    )
+    detector = FakeDetector(
+        [pose], devices_per_tile=[tile_phone, empty_tile, empty_tile, empty_tile]
+    )
+    tracker = FakeTracker([tracker_objs])
+
+    tiling_on = cfg.inference.tiling.model_copy(update={"enabled": True})
+    inf = cfg.inference.model_copy(update={"tiling": tiling_on, "detect_every_n": 1})
+    cfg_tiled = cfg.model_copy(update={"inference": inf})
+    engine = RiskEngine(
+        cfg_tiled.temporal, cfg_tiled.eviction, tau_prox=cfg_tiled.spatial.tau_presence
+    )
+    pipeline = Pipeline(detector=detector, tracker=tracker, risk_engine=engine, cfg=cfg_tiled)
+
+    out = pipeline.step(frame, dt=0.0, now=0.0, frame_idx=0)
+    # Tiled devices show up in the HUD device list even though the tracker had none.
+    assert len(out.devices) == 1
+    assert out.devices[0].kind == "phone"
 
 
 def test_stale_tracks_evicted_after_window(cfg: AppConfig) -> None:

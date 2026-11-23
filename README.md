@@ -157,6 +157,7 @@ Every tunable lives in `config/default.yaml`, validated by Pydantic
 | `inference.object_conf` | Lower (~0.22) catches fainter phones | More false positives |
 | `models.object_det` | Bigger model (`yolo11m`/`yolo11l`) = better recall | Slower |
 | `inference.detect_every_n` | `1` = detect every frame (most responsive); `N` = run models every Nth frame and coast between (faster) | Detection refresh vs. FPS |
+| `inference.tiling.enabled` | Rerun device detection over `rows*cols` overlapping tiles at full resolution — recovers small/distant phones + laptops the single-pass misses | Runs the object model `rows*cols` times per frame; pair with higher `detect_every_n` and/or a GPU. Persons/ByteTrack FPS unaffected. |
 | `spatial.tau_presence` | How near a device must be to a student to count | Lower = fewer false flags in a packed hall |
 | `temporal.alpha_gain` / `beta_decay` | How fast risk climbs / falls | Sensitivity vs. stability |
 
@@ -236,9 +237,12 @@ stays pure (no OpenCV/IO) so tests run without a GPU or display.
 
 - A stock COCO detector on a webcam in a dim room will miss small, distant
   phones. Robust hall-scale detection needs good lighting, a high-res camera, a
-  larger model at high `imgsz`, and ideally **tiled inference** and a detector
-  **fine-tuned on real exam footage**.
-- **Planned:** tiled/high-res detection and final integration polish.
+  larger model at high `imgsz`, and a detector **fine-tuned on real exam
+  footage**. **Tiled inference** is now built in — set
+  `inference.tiling.enabled: true` to rerun device detection over overlapping
+  tiles of the full-resolution frame (it is off by default because it runs the
+  object model `rows*cols` times per frame).
+- **Planned:** final integration polish.
 
 ---
 

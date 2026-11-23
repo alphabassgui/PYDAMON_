@@ -69,6 +69,22 @@ class ModelsCfg(_StrictModel):
     pose_cpu: str
 
 
+class TilingCfg(_StrictModel):
+    """Overlapping-tile device inference for small/distant phones + laptops.
+
+    When ``enabled`` is true, the pipeline reruns the object model over
+    ``rows*cols`` overlapping crops of the full-resolution frame and merges
+    the device detections, replacing the single-pass device set. Person
+    detection and ByteTrack are untouched.
+    """
+
+    enabled: bool
+    rows: int = Field(ge=1, le=8)
+    cols: int = Field(ge=1, le=8)
+    overlap: float = Field(ge=0.0, lt=1.0)
+    nms_iou: float = Field(gt=0.0, le=1.0)
+
+
 class InferenceCfg(_StrictModel):
     device: Literal["auto", "cuda", "mps", "cpu"]
     half: bool
@@ -76,6 +92,7 @@ class InferenceCfg(_StrictModel):
     object_conf: float = Field(gt=0.0, le=1.0)
     pose_conf: float = Field(gt=0.0, le=1.0)
     detect_every_n: int = Field(ge=1)  # 1 = run models every frame; N = stride
+    tiling: TilingCfg
 
 
 class EvictionCfg(_StrictModel):

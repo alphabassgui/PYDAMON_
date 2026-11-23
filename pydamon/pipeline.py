@@ -24,11 +24,16 @@ from pydamon.analytics.spatial import assign_devices
 from pydamon.analytics.temporal import PhoneSignal, RiskEngine
 from pydamon.config_schema import AppConfig
 from pydamon.vision.detector import PoseDetections
+from pydamon.vision.tiling import nms, remap_boxes, tile_rects
 from pydamon.vision.tracker import TrackedObjects, assemble_tracked_students
 
 
 class DetectorLike(Protocol):
     def detect_pose(self, frame: np.ndarray) -> PoseDetections: ...
+
+    def detect_devices(
+        self, crop: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list[str]]: ...
 
 
 class TrackerLike(Protocol):
@@ -116,6 +121,8 @@ class Pipeline:
         self, frame: np.ndarray, *, frame_idx: int, now: float
     ) -> _StepCache:
         tracked = self._tracker.track(frame)
+        if self._cfg.inference.tiling.enabled:
+            tracked = self._apply_tiled_devices(frame, tracked)
         pose = self._detector.detect_pose(frame)
 
         phone_boxes = [
@@ -184,4 +191,50 @@ class Pipeline:
             present_track_ids=present_track_ids,
             wrists_observed=wrists_observed,
             head_signals=head_signals,
+        )
+
+    def _apply_tiled_devices(
+        self, frame: np.ndarray, tracked: TrackedObjects
+    ) -> TrackedObjects:
+        """Rerun the object model over overlapping tiles and replace devices.
+
+        Persons and their ByteTrack IDs are preserved verbatim; only the
+        ``phone_*`` fields of ``tracked`` are rebuilt from the tiled pass
+        after NMS-merging across tiles.
+        """
+        t_cfg = self._cfg.inference.tiling
+        h, w = int(frame.shape[0]), int(frame.shape[1])
+        rects = tile_rects(w, h, rows=t_cfg.rows, cols=t_cfg.cols, overlap=t_cfg.overlap)
+
+        pooled_boxes: list[np.ndarray] = []
+        pooled_scores: list[np.ndarray] = []
+        pooled_kinds: list[str] = []
+        for x1, y1, x2, y2 in rects:
+            crop = frame[y1:y2, x1:x2]
+            if crop.size == 0:
+                continue
+            boxes, scores, kinds = self._detector.detect_devices(crop)
+            if boxes.shape[0] == 0:
+                continue
+            pooled_boxes.append(remap_boxes(boxes, (x1, y1)))
+            pooled_scores.append(scores)
+            pooled_kinds.extend(kinds)
+
+        if not pooled_boxes:
+            return TrackedObjects(
+                people=tracked.people,
+                phone_boxes=np.zeros((0, 4), dtype=np.float64),
+                phone_scores=np.zeros((0,), dtype=np.float64),
+                phone_kinds=[],
+            )
+
+        all_boxes = np.concatenate(pooled_boxes, axis=0)
+        all_scores = np.concatenate(pooled_scores, axis=0)
+        keep = nms(all_boxes, all_scores, iou_thresh=t_cfg.nms_iou)
+        kept_kinds = [pooled_kinds[int(i)] for i in keep]
+        return TrackedObjects(
+            people=tracked.people,
+            phone_boxes=all_boxes[keep],
+            phone_scores=all_scores[keep],
+            phone_kinds=kept_kinds,
         )

@@ -89,6 +89,7 @@ class YoloDetector:
         self._pose_model = YOLO(pose_w)
         self._person_cls = cfg.detection.person_class_id
         self._phone_cls = cfg.detection.phone_class_id
+        self._laptop_cls = cfg.detection.laptop_class_id
 
     @property
     def device(self) -> str:
@@ -130,6 +131,44 @@ class YoloDetector:
             **self.precision_kwargs(),
         )
         return self._filter_objects(results)
+
+    def detect_devices(
+        self, crop: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+        """Run the object model on a crop, keep only phone + laptop classes.
+
+        Used by the tiled-inference path in :class:`pydamon.pipeline.Pipeline`.
+        Returns ``(boxes_xyxy, scores, kinds)`` in crop-local coordinates;
+        the caller is responsible for remapping boxes back to full-frame
+        coordinates with :func:`pydamon.vision.tiling.remap_boxes`.
+        """
+        results = self._object_model.predict(
+            source=crop,
+            imgsz=self._cfg.inference.imgsz,
+            conf=self._cfg.inference.object_conf,
+            device=self._device,
+            classes=[self._phone_cls, self._laptop_cls],
+            verbose=False,
+            **self.precision_kwargs(),
+        )
+        xyxy, scores, cls = _unpack_boxes(results)
+        kinds: list[str] = []
+        keep_rows: list[int] = []
+        for i in range(xyxy.shape[0]):
+            c = int(cls[i])
+            if c == self._phone_cls:
+                kinds.append("phone")
+                keep_rows.append(i)
+            elif c == self._laptop_cls:
+                kinds.append("laptop")
+                keep_rows.append(i)
+        if not keep_rows:
+            return (
+                np.zeros((0, 4), dtype=np.float64),
+                np.zeros((0,), dtype=np.float64),
+                [],
+            )
+        return xyxy[keep_rows], scores[keep_rows], kinds
 
     def detect_pose(self, frame: np.ndarray) -> PoseDetections:
         """Run pose estimation and return boxes + scores + 17-keypoint array."""
