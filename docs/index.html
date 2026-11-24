@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PY-DAMON — Real-time computer-vision support for exam invigilators</title>
+  <meta name="description" content="PY-DAMON watches the room, flags suspicious device use, and leaves every decision to the proctor. A human-assist tool for exam integrity." />
+  <meta name="theme-color" content="#0F1E3D" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" role="banner">
+    <div class="wrap nav__inner">
+      <a class="brand" href="#top" aria-label="PY-DAMON home">
+        <span class="brand__mark" aria-hidden="true">
+          <!-- [LOGO PLACEHOLDER] -->
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="12" rx="2"/>
+            <circle cx="12" cy="11" r="2.4"/>
+            <path d="M12 2v2M12 20v2"/>
+          </svg>
+        </span>
+        <span class="brand__name">PY&#8209;DAMON</span>
+      </a>
+
+      <button class="nav__toggle" aria-expanded="false" aria-controls="nav-menu" aria-label="Open menu">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav id="nav-menu" class="nav__menu" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#download">Download</a>
+        <a href="#download" class="btn btn--primary btn--sm">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- 1. HERO ------------------------------------------------------ -->
+    <section id="top" class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <p class="eyebrow reveal" data-reveal>
+          <span class="eyebrow__dot" aria-hidden="true"></span>
+          Exam-integrity monitor &middot; Human&#8209;in&#8209;the&#8209;loop
+        </p>
+
+        <h1 id="hero-title" class="display reveal" data-reveal data-reveal-delay="60">
+          Real-time computer-vision<br/>support for exam invigilators.
+        </h1>
+
+        <p class="lede reveal" data-reveal data-reveal-delay="120">
+          PY-DAMON watches the room, flags suspicious device use, and leaves
+          every decision to the proctor.
+        </p>
+
+        <div class="hero__cta reveal" data-reveal data-reveal-delay="180">
+          <!-- TODO: point to GitHub Release PYDAMON_.zip asset -->
+          <a href="#" class="btn btn--primary">
+            Download PY-DAMON
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v12"/><path d="m6 14 6 6 6-6"/><path d="M5 22h14"/>
+            </svg>
+          </a>
+          <span class="hero__meta">
+            Windows &middot; Python&nbsp;3.11+ &middot; GPU optional
+          </span>
+        </div>
+
+        <!-- Signature: the three-state ladder -->
+        <div class="ladder reveal" data-reveal data-reveal-delay="260" role="img"
+             aria-label="Suspicion ladder: Normal, Review, Cheating Risk">
+          <div class="ladder__step ladder__step--normal">
+            <span class="ladder__dot" aria-hidden="true"></span>
+            <span class="ladder__label">Normal</span>
+          </div>
+          <div class="ladder__rail" aria-hidden="true"></div>
+          <div class="ladder__step ladder__step--review is-active">
+            <span class="ladder__dot" aria-hidden="true"></span>
+            <span class="ladder__label">Review</span>
+          </div>
+          <div class="ladder__rail" aria-hidden="true"></div>
+          <div class="ladder__step ladder__step--risk">
+            <span class="ladder__dot" aria-hidden="true"></span>
+            <span class="ladder__label">Cheating&nbsp;Risk</span>
+          </div>
+        </div>
+
+        <!-- Console placeholder (styled, not a grey box) -->
+        <figure class="console reveal" data-reveal data-reveal-delay="340"
+                aria-label="Operator console preview placeholder">
+          <div class="console__frame">
+            <div class="console__chrome" aria-hidden="true">
+              <span class="console__dot"></span>
+              <span class="console__dot"></span>
+              <span class="console__dot"></span>
+              <span class="console__title">operator&nbsp;console &middot; <code>--web</code></span>
+            </div>
+            <div class="console__body">
+              <div class="console__sidebar" aria-hidden="true">
+                <p class="console__side-head">Incident queue</p>
+                <ul class="console__side-list">
+                  <li><span class="pill pill--review">REVIEW</span><span>Seat&nbsp;B-04</span><span>+00:42</span></li>
+                  <li><span class="pill pill--risk">RISK</span><span>Seat&nbsp;D-11</span><span>+01:18</span></li>
+                  <li><span class="pill pill--normal">NORM</span><span>Seat&nbsp;A-02</span><span>+01:55</span></li>
+                </ul>
+              </div>
+              <div class="console__stage" aria-hidden="true">
+                <div class="console__badge">LIVE &middot; annotated feed</div>
+                <div class="console__grid"></div>
+                <div class="console__placeholder">
+                  <code>[ CONSOLE SCREENSHOT PLACEHOLDER ]</code>
+                  <span>Annotated feed, suspicion overlays, calibration sliders.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="console__caption">
+            Operator console shown via <code>--web</code>. Preview artwork is a placeholder.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 2. PROBLEM --------------------------------------------------- -->
+    <section id="problem" class="problem" aria-labelledby="problem-title">
+      <div class="wrap wrap--narrow">
+        <p class="eyebrow eyebrow--muted reveal" data-reveal>The gap</p>
+        <h2 id="problem-title" class="heading reveal" data-reveal data-reveal-delay="60">
+          The problem with manual invigilation.
+        </h2>
+        <p class="prose reveal" data-reveal data-reveal-delay="120">
+          One proctor cannot watch every seat at once. A glance down into a lap,
+          a phone passed under a desk, a laptop tilted just out of sight &mdash;
+          subtle device use slips through, and the longer the exam, the harder
+          sustained attention becomes.
+        </p>
+        <p class="prose reveal" data-reveal data-reveal-delay="180">
+          PY-DAMON does not replace the proctor. It watches the room alongside
+          them, raises attention where it is warranted, and leaves every
+          judgement where it belongs: with a person.
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. HOW IT WORKS ---------------------------------------------- -->
+    <section id="how" class="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow eyebrow--muted reveal" data-reveal>Three steps</p>
+          <h2 id="how-title" class="heading reveal" data-reveal data-reveal-delay="60">
+            How it works.
+          </h2>
+        </header>
+
+        <ol class="steps">
+          <li class="step reveal" data-reveal>
+            <span class="step__num" aria-hidden="true">01</span>
+            <h3 class="step__title">Point a camera at the hall.</h3>
+            <p class="step__body">
+              Use a USB webcam at the front, or an existing CCTV / IP camera over
+              RTSP. No new hardware required if a stream is already available.
+            </p>
+          </li>
+          <li class="step reveal" data-reveal data-reveal-delay="80">
+            <span class="step__num" aria-hidden="true">02</span>
+            <h3 class="step__title">PY-DAMON detects devices and scores suspicion over time.</h3>
+            <p class="step__body">
+              Phones, laptops and (after fine-tuning) tablets are detected near
+              each student. Suspicion accumulates gradually &mdash; a single
+              frame never jumps a student to <em>Cheating&nbsp;Risk</em>.
+            </p>
+          </li>
+          <li class="step reveal" data-reveal data-reveal-delay="160">
+            <span class="step__num" aria-hidden="true">03</span>
+            <h3 class="step__title">The proctor reviews flagged incidents and decides.</h3>
+            <p class="step__body">
+              Flags surface as <em>Review</em> and <em>Cheating&nbsp;Risk</em>
+              priorities in the operator console. The proctor confirms, clears,
+              or escalates. PY-DAMON records; it never accuses.
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 4. FEATURES -------------------------------------------------- -->
+    <section id="features" class="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="eyebrow eyebrow--muted reveal" data-reveal>What's inside</p>
+          <h2 id="features-title" class="heading reveal" data-reveal data-reveal-delay="60">
+            Built for exam halls, not demos.
+          </h2>
+        </header>
+
+        <ul class="grid">
+          <li class="card reveal" data-reveal>
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="7" y="2" width="10" height="20" rx="2"/>
+                <circle cx="12" cy="18" r=".9" fill="currentColor"/>
+                <rect x="14" y="7" width="7" height="5" rx="1"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Real-time device detection</h3>
+            <p class="card__body">
+              Phones and laptops out of the box; tablets after fine-tuning.
+              Tracks devices in context of the student nearest them.
+            </p>
+          </li>
+
+          <li class="card reveal" data-reveal data-reveal-delay="60">
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="8" r="3.2"/>
+                <path d="M3 20c.9-3.2 3.3-5 6-5s5.1 1.8 6 5"/>
+                <path d="m16 10 2 2 4-4"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Human-in-the-loop by design</h3>
+            <p class="card__body">
+              PY-DAMON never auto-accuses. Every state is an attention
+              priority. A proctor makes the call &mdash; always.
+            </p>
+          </li>
+
+          <li class="card reveal" data-reveal data-reveal-delay="120">
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 17h4V11H3zM10 17h4V7h-4zM17 17h4v-3h-4z"/>
+                <path d="M3 20h18"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Suspicion scoring</h3>
+            <p class="card__body">
+              A gradual, hysteretic score separates a passing glance from
+              sustained evidence, projecting onto Normal &rarr; Review
+              &rarr; Cheating&nbsp;Risk.
+            </p>
+          </li>
+
+          <li class="card reveal" data-reveal data-reveal-delay="180">
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 5h12l4 4v10a2 2 0 0 1-2 2H4z"/>
+                <path d="M16 5v4h4"/>
+                <path d="m9 14 2 2 4-4"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Automatic evidence log</h3>
+            <p class="card__body">
+              Every escalation writes a row to a local SQLite event log and
+              saves a pre/post-roll MP4 clip. Review it later, export it,
+              keep it.
+            </p>
+          </li>
+
+          <li class="card reveal" data-reveal data-reveal-delay="240">
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="13" rx="2"/>
+                <path d="M8 21h8M12 17v4"/>
+                <path d="M7 9h10M7 12h6"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Browser operator console</h3>
+            <p class="card__body">
+              Run with <code>--web</code> to open an in-browser console with
+              the annotated feed, a live incident queue and calibration
+              sliders.
+            </p>
+          </li>
+
+          <li class="card reveal" data-reveal data-reveal-delay="300">
+            <span class="card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12a10 10 0 0 1 20 0"/>
+                <path d="M5 12a7 7 0 0 1 14 0"/>
+                <path d="M8 12a4 4 0 0 1 8 0"/>
+                <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+              </svg>
+            </span>
+            <h3 class="card__title">Webcam or CCTV (RTSP)</h3>
+            <p class="card__body">
+              Works with a laptop webcam for small rooms or an existing
+              CCTV / IP camera over RTSP for larger halls. No cloud upload
+              required.
+            </p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 5. DOWNLOAD + REQUIREMENTS ----------------------------------- -->
+    <section id="download" class="download" aria-labelledby="download-title">
+      <div class="wrap wrap--narrow download__inner">
+        <div class="download__text">
+          <p class="eyebrow eyebrow--muted reveal" data-reveal>Install</p>
+          <h2 id="download-title" class="heading reveal" data-reveal data-reveal-delay="60">
+            Download PY-DAMON.
+          </h2>
+          <p class="prose reveal" data-reveal data-reveal-delay="120">
+            Open-source. Runs locally in your exam hall &mdash; no cloud
+            upload, no student data leaves the machine.
+          </p>
+        </div>
+
+        <div class="download__cta reveal" data-reveal data-reveal-delay="180">
+          <!-- TODO: point to GitHub Release PYDAMON_.zip asset -->
+          <a href="#" class="btn btn--primary btn--lg">
+            Download for Windows
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v12"/><path d="m6 14 6 6 6-6"/><path d="M5 22h14"/>
+            </svg>
+          </a>
+          <p class="download__req">
+            Windows &middot; Python&nbsp;3.11+ &middot; GPU&nbsp;optional
+            (NVIDIA&nbsp;CUDA; CPU fallback on <code>yolo11n</code>).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CLOSING CTA ----------------------------------------------- -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap wrap--narrow closing__inner">
+        <h2 id="closing-title" class="display display--sm reveal" data-reveal>
+          Protect exam integrity.<br/>Download PY-DAMON.
+        </h2>
+        <!-- TODO: point to GitHub Release PYDAMON_.zip asset -->
+        <a href="#" class="btn btn--primary btn--lg reveal" data-reveal data-reveal-delay="100">
+          Download PY-DAMON
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 4v12"/><path d="m6 14 6 6 6-6"/><path d="M5 22h14"/>
+          </svg>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER --------------------------------------------------------- -->
+  <footer class="foot" role="contentinfo">
+    <div class="wrap foot__inner">
+      <div class="foot__col">
+        <a class="brand brand--foot" href="#top" aria-label="PY-DAMON home">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="12" rx="2"/>
+              <circle cx="12" cy="11" r="2.4"/>
+              <path d="M12 2v2M12 20v2"/>
+            </svg>
+          </span>
+          <span class="brand__name">PY&#8209;DAMON</span>
+        </a>
+        <p class="foot__ethics">
+          PY-DAMON is a human-assist tool, not an automated accuser.
+          It supports proctors; it does not replace them.
+        </p>
+      </div>
+
+      <div class="foot__col">
+        <h3 class="foot__head">Privacy</h3>
+        <p class="foot__body">
+          Processing is local by default. Video and event logs stay on the
+          machine running PY-DAMON. Institutions are responsible for notice,
+          retention and disclosure under their own policies.
+        </p>
+      </div>
+
+      <div class="foot__col">
+        <h3 class="foot__head">Contact</h3>
+        <p class="foot__body">
+          [ORG / CONTACT PLACEHOLDER]
+        </p>
+      </div>
+    </div>
+
+    <div class="wrap foot__base">
+      <p>&copy; <span id="y">2026</span> PY-DAMON. Open-source exam-integrity tooling.</p>
+      <p><a href="#top">Back to top &uarr;</a></p>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
