@@ -22,7 +22,12 @@ from pydamon.vision.detector import _resolve_device
 
 # Default PYDAMON_ dataset classes. Fine-tuning uses a purpose-built dataset,
 # so these are the labels you annotate — not the COCO ids the stock model uses.
-DEFAULT_CLASS_NAMES: dict[int, str] = {0: "person", 1: "phone", 2: "laptop"}
+DEFAULT_CLASS_NAMES: dict[int, str] = {
+    0: "person",
+    1: "phone",
+    2: "laptop",
+    3: "tablet",
+}
 
 # Ultralytics writes the best checkpoint here under <project>/<name>/.
 _WEIGHTS_SUBDIR = "weights"
@@ -76,7 +81,7 @@ def dataset_data_yaml(
 
     ``root`` is the dataset root containing ``images/{train,val}`` and
     ``labels/{train,val}``; ``names`` maps class id → label (defaults to the
-    PYDAMON_ person/phone/laptop classes).
+    PYDAMON_ person/phone/laptop/tablet classes).
     """
     class_names = names if names is not None else DEFAULT_CLASS_NAMES
     lines = [

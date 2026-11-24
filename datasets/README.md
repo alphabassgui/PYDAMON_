@@ -35,10 +35,29 @@ line per object:
 
 All four box values are **normalised to 0–1** (fraction of image width/height).
 Class ids match `data.yaml` `names` — by default `0 person`, `1 phone`,
-`2 laptop`. An image with no objects gets an empty `.txt` (or none).
+`2 laptop`, `3 tablet`. An image with no objects gets an empty `.txt` (or none).
+
+> **Tablets:** the stock COCO model has no "tablet" class, so tablets are only
+> recognised *after* you fine-tune with them labelled. Box every tablet in your
+> frames as class `3` so the trained model learns them. (Wiring the fine-tuned
+> model — including the tablet class — into the live monitor is the integration
+> step that follows training.)
 
 Tools like [Label Studio](https://labelstud.io/) or
 [Roboflow](https://roboflow.com/) can export directly in this format.
+
+## Getting frames to label
+
+To turn recorded footage into still images for labelling, use the extractor
+(it saves one frame every N frames):
+
+```bash
+python scripts/extract_frames.py recording.mp4 --every 30 --out datasets/exam/images/train
+python scripts/extract_frames.py held_out.mp4 --every 30 --out datasets/exam/images/val
+```
+
+Then load those images into your labelling tool, box the devices, and export
+the `.txt` labels into the matching `labels/train` and `labels/val` folders.
 
 ## Running
 
