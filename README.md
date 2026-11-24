@@ -76,6 +76,11 @@ pip install -r requirements-dev.txt   # dev + test tools (ruff, mypy, pytest, ht
 > (e.g. the `cu128` index for Blackwell) **before** `requirements.txt`, so a
 > GPU-enabled `torch` is used instead of the CPU default.
 
+Installing the project (`pip install -e .`) also exposes a `pydamon` command,
+equivalent to `python -m pydamon` / `python -m pydamon.main`. To **package it
+for someone else to download and run** (zip + one-click Windows setup), and for
+**CCTV / RTSP** deployment notes, see [`packaging/README.md`](packaging/README.md).
+
 ---
 
 ## Run
