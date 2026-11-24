@@ -12,6 +12,7 @@ import asyncio
 import threading
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +20,17 @@ import cv2
 import numpy as np
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    StreamingResponse,
+)
 from pydantic import BaseModel, Field
 
 from pydamon.analytics.temporal import RiskEngine
 from pydamon.config_schema import ServerCfg
+from pydamon.runtime import calibration_snippet_yaml
 from pydamon.server.serializers import status_payload, telemetry_payload
 from pydamon.server.state import OperatorState
 
@@ -129,6 +136,21 @@ def create_app(state: OperatorState, engine: RiskEngine, cfg: ServerCfg) -> Fast
             }
         )
 
+    @app.get("/calibration/export", response_class=PlainTextResponse)
+    async def export_calibration() -> PlainTextResponse:
+        """Paste-ready YAML of the current live calibration scalars.
+
+        Live slider changes are not persisted to disk by design; this lets an
+        operator copy a tuned setting straight into ``config/default.yaml``.
+        """
+        return PlainTextResponse(
+            calibration_snippet_yaml(
+                alpha_gain=engine.alpha_gain,
+                beta_decay=engine.beta_decay,
+                tau_presence=engine.tau_prox,
+            )
+        )
+
     @app.post("/calibration")
     async def post_calibration(body: CalibrationPayload) -> JSONResponse:
         tau = body.tau_prox if body.tau_prox is not None else body.tau_presence
@@ -151,17 +173,39 @@ def create_app(state: OperatorState, engine: RiskEngine, cfg: ServerCfg) -> Fast
     return app
 
 
+_WEB_SETTLE_DELAY_S = 0.05
+_WEB_SHUTDOWN_JOIN_S = 2.0
+
+
+@dataclass(slots=True)
+class WebServer:
+    """Handle for the uvicorn console thread, with a graceful ``stop``.
+
+    ``serve`` returns one of these so the CLI can shut the web console down
+    cleanly on exit instead of relying solely on daemon-thread teardown.
+    """
+
+    thread: threading.Thread
+    _server: Any
+
+    def stop(self, timeout: float = _WEB_SHUTDOWN_JOIN_S) -> None:
+        """Ask uvicorn to exit its loop and join the thread (best-effort)."""
+        self._server.should_exit = True
+        self.thread.join(timeout=timeout)
+
+
 def serve(
     state: OperatorState,
     engine: RiskEngine,
     cfg: ServerCfg,
     *,
     log_level: str = "warning",
-) -> threading.Thread:
-    """Run uvicorn in a daemon thread and return it.
+) -> WebServer:
+    """Run uvicorn in a daemon thread and return a :class:`WebServer` handle.
 
-    The thread starts immediately; the caller does not need to ``join`` it —
-    process exit tears the daemon down.
+    The thread starts immediately; the caller does not need to ``join`` it
+    (process exit tears the daemon down), but may call ``handle.stop()`` for
+    a clean shutdown.
     """
     app = create_app(state, engine, cfg)
     config = uvicorn.Config(
@@ -183,5 +227,5 @@ def serve(
     thread = threading.Thread(target=_run, name="pydamon-web", daemon=True)
     thread.start()
     # Small settle delay so uvicorn's startup prints land before the HUD banner.
-    time.sleep(0.05)
-    return thread
+    time.sleep(_WEB_SETTLE_DELAY_S)
+    return WebServer(thread=thread, _server=server)

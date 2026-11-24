@@ -97,6 +97,21 @@ def test_post_calibration_rejects_invalid(client: TestClient) -> None:
     assert r.status_code == 422  # pydantic gt=0.0 rejects
 
 
+def test_export_calibration_returns_pasteable_yaml(
+    client: TestClient, engine: RiskEngine
+) -> None:
+    import yaml
+
+    engine.set_calibration(alpha_gain=31.0, beta_decay=7.0, tau_prox=1.5)
+    r = client.get("/calibration/export")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    parsed = yaml.safe_load(r.text)
+    assert parsed["temporal"]["alpha_gain"] == pytest.approx(31.0)
+    assert parsed["temporal"]["beta_decay"] == pytest.approx(7.0)
+    assert parsed["spatial"]["tau_presence"] == pytest.approx(1.5)
+
+
 def test_ws_pushes_status_payload(client: TestClient) -> None:
     with client.websocket_connect("/ws") as ws:
         payload = ws.receive_json()
