@@ -101,6 +101,23 @@ exits cleanly.
 the operator console) · `--show-hud/--no-show-hud` · `--device auto|cuda|cpu|mps`
 · `--config` (path to a YAML config).
 
+### Startup banner & graceful errors
+
+On launch PYDAMON_ prints a banner summarising the **resolved** config — source
+and kind, the device actually selected (and, for `auto`, what was requested),
+the object/pose weights in use, `imgsz`, tiling on/off, detection stride, the
+web URL, and evidence paths. `--device cpu` is confirmed here: the banner shows
+the `*_cpu` (nano) weights it swapped in.
+
+Common startup problems exit with a clear one-line message instead of a Python
+traceback:
+- a missing or malformed `--config`;
+- a camera/file/stream that won't open (a missing video file is fatal; a live
+  camera or RTSP stream is a warning — the reader keeps reconnecting);
+- a failed model/weights load;
+- a web port that's already in use (`--web`) — close the other process or
+  change `server.port`.
+
 ---
 
 ## The operator console (`--web`)
@@ -125,6 +142,18 @@ The console has:
 
 > Calibration changes affect the **running** session only; they are not written
 > back to `config/default.yaml`.
+
+To make a live-tuned setting permanent, fetch a paste-ready snippet of the
+current scalars and copy it into `config/default.yaml`:
+
+```bash
+curl http://localhost:8000/calibration/export
+# temporal:
+#   alpha_gain: 31
+#   beta_decay: 7
+# spatial:
+#   tau_presence: 1.5
+```
 
 ### Use your phone as the camera (WiFi)
 

@@ -235,6 +235,28 @@ def _unpack_keypoints(results: Any) -> np.ndarray:
     return data
 
 
+def resolved_device(cfg: AppConfig) -> str:
+    """Public view of the backend that will actually be used.
+
+    Resolves ``inference.device`` the same way :class:`YoloDetector` does
+    (``"auto"`` → CUDA → MPS → CPU) without constructing a detector or
+    importing ultralytics, so the startup banner and tests can report the
+    real device cheaply.
+    """
+    return _resolve_device(cfg.inference.device)
+
+
+def resolved_weights(cfg: AppConfig, device: str | None = None) -> tuple[str, str]:
+    """Public ``(object_weights, pose_weights)`` for the resolved device.
+
+    When ``device`` is omitted it is resolved from the config. On CPU the
+    ``*_cpu`` (nano) weights are returned — this is the function that makes
+    the ``--device cpu`` fallback observable and testable.
+    """
+    dev = device if device is not None else resolved_device(cfg)
+    return _pick_weights(cfg, dev)
+
+
 def weights_exist(cfg: AppConfig) -> bool:
     """True iff the CPU weight files for both models are on disk.
 

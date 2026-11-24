@@ -18,9 +18,15 @@ import numpy as np
 
 from pydamon.analytics.temporal import RiskEngine
 from pydamon.config_schema import AppConfig, load_config
-from pydamon.ingestion.stream_reader import StreamReader
+from pydamon.ingestion.stream_reader import StreamReader, classify_source
 from pydamon.pipeline import Pipeline, PipelineOutput
-from pydamon.server import OperatorState
+from pydamon.runtime import (
+    build_startup_summary,
+    check_port_free,
+    describe_source_problem,
+    format_banner,
+)
+from pydamon.server import OperatorState, WebServer
 from pydamon.server import serve as serve_web
 from pydamon.storage.clip_recorder import ClipRecorder
 from pydamon.storage.database import EventDatabase
@@ -144,13 +150,48 @@ class _Window:
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
 
-    cfg = _apply_device_override(load_config(args.config), args.device)
+    try:
+        cfg = _apply_device_override(load_config(args.config), args.device)
+    except FileNotFoundError:
+        print(f"[pydamon] config file not found: {args.config}")
+        return 1
+    except Exception as exc:  # malformed YAML or failed schema validation
+        print(f"[pydamon] invalid config ({args.config}): {exc}")
+        return 1
     source = _parse_source(args.source)
+
+    print(format_banner(build_startup_summary(cfg, source, web_enabled=args.web)))
+
+    # Fail fast on a taken web port instead of a uvicorn traceback mid-startup.
+    if args.web and not check_port_free(cfg.server.host, cfg.server.port):
+        print(
+            f"[pydamon] web port {cfg.server.host}:{cfg.server.port} is already in "
+            "use. Close the other process or change server.port in the config."
+        )
+        return 1
 
     reader = StreamReader(source, cfg)
     reader.start()
 
-    detector = YoloDetector(cfg)
+    # Surface a clear message when the source isn't live at startup. A file
+    # that won't open is fatal; a live source keeps reconnecting, so warn.
+    problem = describe_source_problem(classify_source(source), source, reader.status)
+    if problem is not None:
+        print(f"[pydamon] {problem}")
+        if classify_source(source) == "file":
+            reader.stop()
+            return 1
+
+    try:
+        detector = YoloDetector(cfg)
+    except Exception as exc:  # model/weights/ultralytics failure — exit cleanly
+        print(
+            f"[pydamon] failed to load detection models: {exc}\n"
+            "          Check the weight files, your install, and (for first run) "
+            "network access for the auto-download."
+        )
+        reader.stop()
+        return 1
     try:
         detector.warmup()
     except Exception as exc:  # best-effort: a warmup failure must not block startup
@@ -169,12 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     if window is not None:
         window.create()
     operator_state: OperatorState | None = None
+    web_server: WebServer | None = None
     if args.web:
         operator_state = OperatorState()
-        serve_web(operator_state, risk_engine, cfg.server)
-        print(
-            f"[pydamon] web console at http://{cfg.server.host}:{cfg.server.port}/"
-        )
+        web_server = serve_web(operator_state, risk_engine, cfg.server)
     pipeline = Pipeline(
         detector=detector,
         tracker=tracker,
@@ -267,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         reader.stop()
+        if web_server is not None:
+            web_server.stop()
         if recorder is not None:
             recorder.close()
         if database is not None:
