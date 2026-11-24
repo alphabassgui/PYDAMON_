@@ -226,6 +226,30 @@ Tunables under `evidence:` — `clip_pre_seconds`, `clip_post_seconds`,
 
 ---
 
+## Fine-tuning the detector
+
+A stock COCO model misses small/distant phones in a real hall. The biggest
+accuracy win is fine-tuning the device detector on footage from **your own
+camera and room**. The scaffold for that lives in:
+
+- `config/finetune.yaml` — training tunables (base weights, epochs, `imgsz`,
+  batch, device), validated by `config_schema.TrainingConfig`.
+- `datasets/` — where your labelled dataset goes (`datasets/README.md` has the
+  expected layout and YOLO label format). Footage and labels are git-ignored.
+- `scripts/train.py` — runs the fine-tune and reports the resulting checkpoint.
+
+```bash
+# 1. Label frames into datasets/exam/{images,labels}/{train,val}/  (see datasets/README.md)
+# 2. Adjust config/finetune.yaml if needed
+python scripts/train.py
+```
+
+The script verifies the dataset layout first, then trains. When it finishes it
+prints the best checkpoint (`runs/finetune/exam/weights/best.pt`) and how to
+point `config/default.yaml` (`models.object_det`) at it for live use.
+
+---
+
 ## Project layout
 
 ```
@@ -237,10 +261,14 @@ pydamon/
   storage/      non-blocking SQLite event log + MP4 clip recorder
   server/       FastAPI operator console (MJPEG + WebSocket + calibration)
   pipeline.py   wires one per-frame step together
+  runtime.py    startup banner, graceful-error + calibration-export helpers
+  training.py   pure helpers for the fine-tuning workflow
   main.py       CLI entry point + live loop
-config/default.yaml   all tunables
+config/default.yaml   all live-monitor tunables
+config/finetune.yaml  fine-tuning tunables
 web/index.html        the operator console UI
-scripts/              perf diagnostic
+datasets/             fine-tuning dataset layout + docs
+scripts/              perf diagnostic + fine-tune runner (train.py)
 tests/                headless unit tests
 ```
 
@@ -270,8 +298,10 @@ stays pure (no OpenCV/IO) so tests run without a GPU or display.
   footage**. **Tiled inference** is now built in — set
   `inference.tiling.enabled: true` to rerun device detection over overlapping
   tiles of the full-resolution frame (it is off by default because it runs the
-  object model `rows*cols` times per frame).
-- **Planned:** final integration polish.
+  object model `rows*cols` times per frame). The **fine-tuning scaffold** is now
+  in place (`scripts/train.py`, `config/finetune.yaml`, `datasets/`) — see
+  [Fine-tuning the detector](#fine-tuning-the-detector); the remaining step is
+  collecting and labelling real exam footage to train on.
 
 ---
 

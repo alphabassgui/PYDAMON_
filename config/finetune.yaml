@@ -1,0 +1,19 @@
+# PYDAMON_ fine-tuning config  (used by: python scripts/train.py)
+#
+# Fine-tunes a YOLO checkpoint on your own labelled exam footage so the device
+# detector stops missing small/distant phones in a real hall. This is a
+# separate workflow from the live monitor (config/default.yaml) — see
+# datasets/README.md for how to lay out and label a dataset first.
+
+base_weights: yolo11m.pt          # checkpoint to start from (COCO-pretrained)
+data: datasets/exam/data.yaml     # ultralytics dataset descriptor (see datasets/)
+
+epochs: 100
+imgsz: 960                        # match the live monitor's inference.imgsz
+batch: 8                          # -1 = auto-size to VRAM; else a positive size
+device: auto                      # auto | cuda | mps | cpu
+patience: 20                      # stop early after N epochs with no improvement (0 = off)
+
+project: runs/finetune            # output root
+name: exam                        # run folder -> runs/finetune/exam/
+seed: 0
