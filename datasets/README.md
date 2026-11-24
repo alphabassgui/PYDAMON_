@@ -35,7 +35,13 @@ line per object:
 
 All four box values are **normalised to 0–1** (fraction of image width/height).
 Class ids match `data.yaml` `names` — by default `0 person`, `1 phone`,
-`2 laptop`. An image with no objects gets an empty `.txt` (or none).
+`2 laptop`, `3 tablet`. An image with no objects gets an empty `.txt` (or none).
+
+> **Tablets:** the stock COCO model has no "tablet" class, so tablets are only
+> recognised *after* you fine-tune with them labelled. Box every tablet in your
+> frames as class `3` so the trained model learns them. (Wiring the fine-tuned
+> model — including the tablet class — into the live monitor is the integration
+> step that follows training.)
 
 Tools like [Label Studio](https://labelstud.io/) or
 [Roboflow](https://roboflow.com/) can export directly in this format.
