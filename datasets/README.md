@@ -46,6 +46,19 @@ Class ids match `data.yaml` `names` — by default `0 person`, `1 phone`,
 Tools like [Label Studio](https://labelstud.io/) or
 [Roboflow](https://roboflow.com/) can export directly in this format.
 
+## Getting frames to label
+
+To turn recorded footage into still images for labelling, use the extractor
+(it saves one frame every N frames):
+
+```bash
+python scripts/extract_frames.py recording.mp4 --every 30 --out datasets/exam/images/train
+python scripts/extract_frames.py held_out.mp4 --every 30 --out datasets/exam/images/val
+```
+
+Then load those images into your labelling tool, box the devices, and export
+the `.txt` labels into the matching `labels/train` and `labels/val` folders.
+
 ## Running
 
 ```bash
