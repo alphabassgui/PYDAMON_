@@ -24,3 +24,8 @@ data/snapshots/
 # Secrets / OS
 .env
 .DS_Store
+
+# Fine-tuning: training run outputs and dataset media (keep configs/docs, not footage)
+runs/
+datasets/**/images/
+datasets/**/labels/

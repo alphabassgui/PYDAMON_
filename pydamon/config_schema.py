@@ -191,3 +191,43 @@ def load_config(path: str | Path) -> AppConfig:
     if not isinstance(raw, dict):
         raise ValueError(f"Config root must be a mapping, got {type(raw).__name__}")
     return AppConfig.model_validate(raw)
+
+
+def _validate_batch(value: int) -> int:
+    # Ultralytics convention: -1 = auto-batch, otherwise a positive batch size.
+    if value == 0:
+        raise ValueError("batch must be -1 (auto) or a positive integer, not 0")
+    return value
+
+
+Batch = Annotated[int, Field(ge=-1), AfterValidator(_validate_batch)]
+
+
+class TrainingConfig(_StrictModel):
+    """Schema for ``config/finetune.yaml`` — the YOLO fine-tuning workflow.
+
+    Fine-tuning is a separate program from the live monitor (see
+    ``scripts/train.py`` and :mod:`pydamon.training`), so its tunables live in
+    their own file with their own root model rather than inside
+    :class:`AppConfig`. Same ``extra="forbid"`` discipline applies.
+    """
+
+    base_weights: str = Field(min_length=1)  # checkpoint to fine-tune from
+    data: str = Field(min_length=1)  # path to the ultralytics dataset data.yaml
+    epochs: int = Field(gt=0)
+    imgsz: int = Field(gt=0)
+    batch: Batch  # -1 = auto, else positive
+    device: Literal["auto", "cuda", "mps", "cpu"]
+    patience: int = Field(ge=0)  # early-stop patience in epochs; 0 disables
+    project: str = Field(min_length=1)  # output root, e.g. runs/finetune
+    name: str = Field(min_length=1)  # run name -> <project>/<name>/
+    seed: int = Field(ge=0)
+
+
+def load_training_config(path: str | Path) -> TrainingConfig:
+    """Load and validate the PYDAMON_ fine-tuning config YAML at ``path``."""
+    text = Path(path).read_text(encoding="utf-8")
+    raw = yaml.safe_load(text)
+    if not isinstance(raw, dict):
+        raise ValueError(f"Config root must be a mapping, got {type(raw).__name__}")
+    return TrainingConfig.model_validate(raw)

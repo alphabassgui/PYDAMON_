@@ -1,0 +1,9 @@
+# PYDAMON_ dataset descriptor (ultralytics format)
+# Edit `path` if you move the dataset. train/val are relative to `path`.
+path: datasets/exam
+train: images/train
+val: images/val
+names:
+  0: person
+  1: phone
+  2: laptop
