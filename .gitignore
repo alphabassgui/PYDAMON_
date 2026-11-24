@@ -29,3 +29,8 @@ data/snapshots/
 runs/
 datasets/**/images/
 datasets/**/labels/
+
+# Python build/install artifacts
+*.egg-info/
+build/
+dist/
