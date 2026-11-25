@@ -1,0 +1,8 @@
+<!-- PLACEHOLDER logo slot. Replace /public/logo-white.svg with the real PY-DAMON white wordmark. -->
+<svg width="168" height="28" viewBox="0 0 168 28" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PY-DAMON">
+  <rect x="0.5" y="0.5" width="27" height="27" rx="7" stroke="#F5F5F7" stroke-opacity="0.6"/>
+  <rect x="7" y="9" width="14" height="10" rx="2" stroke="#F5F5F7" stroke-width="1.6"/>
+  <circle cx="14" cy="14" r="2.4" stroke="#F5F5F7" stroke-width="1.6"/>
+  <path d="M14 5v2M14 21v2" stroke="#F5F5F7" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="38" y="19" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="15" font-weight="700" letter-spacing="1.5" fill="#F5F5F7">PY&#8209;DAMON</text>
+</svg>
