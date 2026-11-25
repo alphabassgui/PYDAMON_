@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #0f0f0f;
+  --surface: #16161a;
+  --surface-2: #1c1c22;
+  --chalk: #f5f5f7;
+  --cobalt: #2d5bff;
+  --cobalt-soft: #5b7fff;
+  --slate: #3a3a3c;
+  --silver: #e2e2e2;
+  --muted: #a0a0a6;
+  --hairline: rgba(255, 255, 255, 0.08);
+
+  --state-normal: #10b981;
+  --state-review: #f59e0b;
+  --state-risk: #ef4444;
+}
+
+@keyframes box-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--hairline);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    background-color: var(--ink);
+    color: var(--chalk);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(45, 91, 255, 0.35);
+    color: var(--chalk);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* Fine, GPU-friendly dot grid for dark section backdrops */
+  .bg-dotgrid {
+    background-image: radial-gradient(
+      circle at center,
+      rgba(255, 255, 255, 0.07) 1px,
+      transparent 1px
+    );
+    background-size: 28px 28px;
+  }
+
+  .bg-linegrid {
+    background-image: linear-gradient(var(--hairline) 1px, transparent 1px),
+      linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }
+
+  .mask-fade-y {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 12%,
+      black 88%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 12%,
+      black 88%,
+      transparent
+    );
+  }
+
+  /* SVG bounding-box draw-on (pathLength normalized to 1) */
+  .animate-box-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: box-draw 0.6s ease-in-out forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-box-draw {
+      animation: none;
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .mask-fade-x {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 8%,
+      black 92%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 8%,
+      black 92%,
+      transparent
+    );
+  }
+}
