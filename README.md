@@ -1,19 +1,134 @@
-# PYDAMON_
+# PY-DAMON
 
-**Real-time computer-vision anti-cheating monitor for exam halls.**
+**An AI assistant that helps a human watch an exam hall for cheating — it never accuses anyone on its own.**
 
-PYDAMON_ watches a live camera feed, detects phones and laptops near students,
-scores suspicion over time, and surfaces a `NORMAL → REVIEW → CHEATING RISK`
-priority level for a **human proctor**. It never auto-accuses — every state is an
-*attention priority*, not a verdict. A browser operator console shows the
-annotated feed, a live incident queue, and on-the-fly calibration; evidence
-(an event log + video clips) is captured automatically.
+PY-DAMON watches a live camera feed of an exam room and quietly looks for one thing: **phones and laptops being used near students**. When it notices something, it raises a flag for the **human supervisor (the proctor)** to look at. The proctor always makes the final call — PY-DAMON only points; it never decides.
 
-- **Repo:** https://github.com/alphabassgui/pydamon_
+Think of it as a second pair of eyes that never blinks, sorting the room into three simple levels:
+
+| Level | Meaning |
+| --- | --- |
+| 🟢 **NORMAL** | Nothing unusual. |
+| 🟡 **REVIEW** | Worth a glance — a device may be nearby, or a student keeps looking around. |
+| 🔴 **CHEATING RISK** | Strong, sustained signal. The proctor should check now. |
+
+A student can **never** jump straight to 🔴 from a single frame — it takes sustained evidence over time. Every level is an *attention priority*, not a verdict.
+
+> **Repo:** https://github.com/alphabassgui/pydamon_
 
 ---
 
-## How it works
+## Table of contents
+
+- [What you get](#what-you-get)
+- [Quick start (5 minutes)](#quick-start-5-minutes)
+- [The operator console](#the-operator-console)
+- [How it works (under the hood)](#how-it-works-under-the-hood)
+- [Requirements](#requirements)
+- [Configuration & tuning](#configuration--tuning)
+- [Evidence capture](#evidence-capture)
+- [Fine-tuning for your own room](#fine-tuning-for-your-own-room)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [Limitations & roadmap](#limitations--roadmap)
+
+---
+
+## What you get
+
+- **Real-time detection** of phones and laptops near students, from a webcam or CCTV camera.
+- **A human-in-the-loop design** — it flags, the proctor decides. It never auto-accuses.
+- **A browser dashboard** (the "operator console") showing the live annotated video, a queue of incidents sorted by risk, and sliders to tune sensitivity on the fly.
+- **Automatic evidence** — when something escalates, it saves a log entry and a short video clip, so there's a reviewable record.
+- **Runs on your own machine** — no cloud upload; the footage stays local.
+
+---
+
+## Quick start (5 minutes)
+
+You need **Python 3.11 or newer**. A webcam is enough to try it.
+
+**1. Set up the environment**
+
+```bash
+python -m venv venv
+
+# Windows:
+venv\Scripts\activate
+# macOS / Linux:
+source venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+> The AI model files (`yolo11*.pt`) download themselves the first time you run it — you don't need to fetch anything manually.
+
+**2. Run it on your webcam, with the dashboard**
+
+```bash
+python -m pydamon.main --source 0 --show-hud --web
+```
+
+**3. Open the dashboard**
+
+Go to **http://localhost:8000** in your browser. That's it.
+
+Press `q` in the camera window (or `Ctrl+C` in the terminal) to stop.
+
+**Other camera sources:**
+
+```bash
+# A recorded video file:
+python -m pydamon.main --source path/to/exam.mp4 --show-hud
+
+# A CCTV / IP camera over RTSP:
+python -m pydamon.main --source "rtsp://user:pass@192.168.1.50:554/stream1" --web
+```
+
+> Have a GPU? See [Requirements](#requirements) for the faster CUDA setup. Want to bundle it for a non-technical user to download and double-click? See [`packaging/README.md`](packaging/README.md).
+
+---
+
+## The operator console
+
+This is the dashboard the proctor actually uses. Open **http://localhost:8000** on the same machine after starting with `--web`.
+
+**What's on screen:**
+- **Left:** the live video with boxes drawn around students and detected devices.
+- **Right:** a list of incidents (sorted by risk and colour-coded), live counts of NORMAL / REVIEW / CHEATING RISK, and three **sliders** to make it more or less sensitive while it runs.
+
+> Slider changes affect the **current session only** — they are not saved to the config file. To keep a setting, see "Make a tuning permanent" below.
+
+### Watch it from your phone (same WiFi)
+
+The server is reachable from other devices on the same network:
+
+1. On the host computer, find its IP address — on Windows run `ipconfig` and read the IPv4 address (e.g. `192.168.1.23`).
+2. On your phone's browser, go to `http://192.168.1.23:8000`.
+
+### Use your phone *as* the camera (WiFi)
+
+1. Install an **IP-webcam app** (e.g. "IP Webcam" on Android). Start it — it shows a stream URL like `http://PHONE_IP:8080/video`.
+2. On the same WiFi, run:
+   ```bash
+   python -m pydamon.main --source "http://PHONE_IP:8080/video" --web
+   ```
+
+> **Bluetooth won't work for this** — it can't carry live video. Use WiFi, or a USB / RTSP camera.
+
+### Make a tuning permanent
+
+Grab a ready-to-paste snippet of the current slider values and copy it into `config/default.yaml`:
+
+```bash
+curl http://localhost:8000/calibration/export
+```
+
+---
+
+## How it works (under the hood)
+
+For the technically curious, here's the pipeline from camera to dashboard:
 
 ```
 camera ─▶ StreamReader ─▶ YOLO detect + pose ─▶ ByteTrack ─▶ device→student ─▶ risk engine ─▶ HUD + web + evidence
@@ -21,237 +136,86 @@ camera ─▶ StreamReader ─▶ YOLO detect + pose ─▶ ByteTrack ─▶ dev
                            body keypoints)                                       hysteretic)      SQLite + MP4)
 ```
 
-- **Detection** — a YOLO object model finds people, phones, and laptops; a YOLO
-  pose model finds body keypoints. Persons get stable track IDs from ByteTrack.
-- **Association (presence-based)** — each detected device is attributed to the
-  **nearest student** by distance to their bounding box, normalized by body
-  scale so front and back rows are judged fairly. A visible wrist is *not*
-  required.
-- **Scoring** — suspicion accumulates while a device is near a student and
-  decays otherwise, projected onto a hysteretic three-state machine. A single
-  frame can **never** jump a student straight to CHEATING RISK — escalation
-  takes sustained evidence.
-- **Head-turn signal ("looking around")** — a pure estimator reads the nose
-  and eye/ear keypoints the pose model already emits, and raises an
-  independent per-frame suspicion when a student's head is turned off the
-  midline. It is folded into the same gradual accumulator via
-  `I = max(I_device, head_weight * h)`, so hysteresis still rules out
-  single-frame jumps. **REVIEW-cap policy:** a head turn alone can escalate
-  a student up to **REVIEW** (amber) but never to **CHEATING RISK** — the
-  CHEATING promotion requires the device signal to be the active driver.
-  The HUD callout and `/ws` payload surface a `reason` (`DEVICE` or
-  `LOOKING AROUND`).
-- **Evidence** — on entering REVIEW or CHEATING RISK an event row is written to
-  SQLite; on entering CHEATING RISK a pre/post-roll MP4 clip is saved. All disk
-  and network IO runs on background threads, never on the frame loop.
+- **Detection** — a YOLO object model finds people, phones, and laptops; a YOLO pose model finds body keypoints. Each person gets a stable tracking ID from ByteTrack.
+- **Association (presence-based)** — each detected device is attributed to the **nearest student**, measured by distance to their body and normalised by body size so front and back rows are judged fairly. A visible hand is *not* required.
+- **Scoring** — suspicion builds up while a device stays near a student and fades when it doesn't. A built-in smoothing rule (hysteresis) means a single frame can **never** promote someone straight to CHEATING RISK — it takes sustained evidence.
+- **"Looking around" signal** — using the head and eye keypoints the pose model already produces, PY-DAMON also notices when a student's head is turned off-centre. On its own, this can raise someone to **REVIEW** (amber) at most — never to CHEATING RISK. Reaching CHEATING RISK requires the device signal to be the active driver. The dashboard shows the reason (`DEVICE` or `LOOKING AROUND`).
+- **Evidence** — entering REVIEW or CHEATING RISK writes a row to a SQLite database; entering CHEATING RISK also saves a short video clip. All saving and network work runs on background threads, so it never slows the live video.
 
 ---
 
 ## Requirements
 
-- **Windows / Linux / macOS**, **Python 3.11+**.
-- **GPU (recommended):** an NVIDIA GPU with a CUDA-enabled PyTorch build gives
-  real-time FPS. On Blackwell cards (e.g. RTX 50-series) use CUDA 12.8+ wheels
-  (`cu128`). Without a GPU it still runs on CPU using the smaller `yolo11n`
-  models (set `--device cpu`), but slowly.
-- Model weights (`yolo11*.pt`) are **downloaded automatically** by Ultralytics
-  on first run; they are not committed to the repo.
+- **Windows, Linux, or macOS**, with **Python 3.11+**.
+- **GPU (recommended for smooth real-time):** an NVIDIA GPU with a CUDA-enabled PyTorch build. On newer Blackwell cards (RTX 50-series) use the CUDA 12.8+ wheels (`cu128`). Install the matching PyTorch build from https://pytorch.org **before** `requirements.txt`.
+- **No GPU?** It still runs on CPU with the smaller `yolo11n` models (`--device cpu`), just slower.
+- Model weights download automatically on first run; they aren't stored in the repo.
 
----
-
-## Install
+**Dev / test tools** (only if you're contributing):
 
 ```bash
-python -m venv venv
-# Windows:
-venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
-
-pip install -r requirements.txt       # runtime
-pip install -r requirements-dev.txt   # dev + test tools (ruff, mypy, pytest, httpx)
+pip install -r requirements-dev.txt   # ruff, mypy, pytest, httpx
 ```
-
-> For a CUDA GPU, install the matching PyTorch build from https://pytorch.org
-> (e.g. the `cu128` index for Blackwell) **before** `requirements.txt`, so a
-> GPU-enabled `torch` is used instead of the CPU default.
-
-Installing the project (`pip install -e .`) also exposes a `pydamon` command,
-equivalent to `python -m pydamon` / `python -m pydamon.main`. To **package it
-for someone else to download and run** (zip + one-click Windows setup), and for
-**CCTV / RTSP** deployment notes, see [`packaging/README.md`](packaging/README.md).
-
----
-
-## Run
-
-```bash
-# Local webcam, OpenCV window + web console:
-python -m pydamon.main --source 0 --show-hud --web
-
-# Headless (no desktop window) — stream + console still work:
-python -m pydamon.main --source 0 --no-show-hud --web
-
-# A recorded video file:
-python -m pydamon.main --source path\to\exam.mp4 --show-hud
-
-# An RTSP CCTV camera:
-python -m pydamon.main --source "rtsp://user:pass@192.168.1.50:554/stream1" --web
-```
-
-**Keys in the OpenCV window:** `q` quit · `f` toggle fullscreen · `Ctrl+C` also
-exits cleanly.
-
-**Flags:** `--source` (camera index, file path, or stream URL) · `--web` (start
-the operator console) · `--show-hud/--no-show-hud` · `--device auto|cuda|cpu|mps`
-· `--config` (path to a YAML config).
-
-### Startup banner & graceful errors
-
-On launch PYDAMON_ prints a banner summarising the **resolved** config — source
-and kind, the device actually selected (and, for `auto`, what was requested),
-the object/pose weights in use, `imgsz`, tiling on/off, detection stride, the
-web URL, and evidence paths. `--device cpu` is confirmed here: the banner shows
-the `*_cpu` (nano) weights it swapped in.
-
-Common startup problems exit with a clear one-line message instead of a Python
-traceback:
-- a missing or malformed `--config`;
-- a camera/file/stream that won't open (a missing video file is fatal; a live
-  camera or RTSP stream is a warning — the reader keeps reconnecting);
-- a failed model/weights load;
-- a web port that's already in use (`--web`) — close the other process or
-  change `server.port`.
-
----
-
-## The operator console (`--web`)
-
-Open **http://localhost:8000** on the same machine.
-
-### View it from your phone (same WiFi)
-
-The server binds `0.0.0.0`, so any device on the same network can open it:
-
-1. On the host machine find its LAN IP — `ipconfig` on Windows (the IPv4
-   address, e.g. `192.168.1.23`).
-2. On your phone's browser go to `http://192.168.1.23:8000`.
-
-The console has:
-- **Left** — the annotated MJPEG feed (`/stream.mjpg`).
-- **Right** — an incident queue (sorted by risk, colored by state), live
-  NORMAL/REVIEW/CHEATING counts, and three **calibration sliders**
-  (`alpha_gain`, `beta_decay`, presence τ) that live-tune the running engine via
-  `POST /calibration`. A WebSocket (`/ws`) pushes the status payload every
-  `server.ws_interval_s` seconds.
-
-> Calibration changes affect the **running** session only; they are not written
-> back to `config/default.yaml`.
-
-To make a live-tuned setting permanent, fetch a paste-ready snippet of the
-current scalars and copy it into `config/default.yaml`:
-
-```bash
-curl http://localhost:8000/calibration/export
-# temporal:
-#   alpha_gain: 31
-#   beta_decay: 7
-# spatial:
-#   tau_presence: 1.5
-```
-
-### Use your phone as the camera (WiFi)
-
-PYDAMON_'s `--source` accepts any stream URL, so your phone's camera can be the
-input over WiFi:
-
-1. Install an **IP-webcam app** on the phone (e.g. "IP Webcam" on Android, or an
-   equivalent on iOS). Start the server in the app; it shows a stream URL,
-   typically an MJPEG endpoint like `http://PHONE_IP:8080/video`.
-2. On the same WiFi, run:
-   ```bash
-   python -m pydamon.main --source "http://PHONE_IP:8080/video" --web
-   ```
-
-> **Bluetooth is not supported for this** — it doesn't have the bandwidth for a
-> live video stream. Use WiFi (the app above), or a USB/RTSP camera.
 
 ---
 
 ## Configuration & tuning
 
-Every tunable lives in `config/default.yaml`, validated by Pydantic
-(`pydamon/config_schema.py`, `extra="forbid"` — a stray key fails loudly).
+Every setting lives in `config/default.yaml`, checked on load by Pydantic (a stray or misspelled key fails loudly instead of being silently ignored).
 
-**Detection accuracy vs. speed** — the biggest levers:
+The biggest levers for **accuracy vs. speed**:
 
-| Key | Effect | Trade-off |
+| Setting | What it does | Trade-off |
 | --- | --- | --- |
-| `inference.imgsz` | Higher (960/1280) detects phones further away | More GPU/VRAM, lower FPS |
-| `inference.object_conf` | Lower (~0.22) catches fainter phones | More false positives |
-| `models.object_det` | Bigger model (`yolo11m`/`yolo11l`) = better recall | Slower |
-| `inference.detect_every_n` | `1` = detect every frame (most responsive); `N` = run models every Nth frame and coast between (faster) | Detection refresh vs. FPS |
-| `inference.tiling.enabled` | Rerun device detection over `rows*cols` overlapping tiles at full resolution — recovers small/distant phones + laptops the single-pass misses | Runs the object model `rows*cols` times per frame; pair with higher `detect_every_n` and/or a GPU. Persons/ByteTrack FPS unaffected. |
-| `spatial.tau_presence` | How near a device must be to a student to count | Lower = fewer false flags in a packed hall |
-| `temporal.alpha_gain` / `beta_decay` | How fast risk climbs / falls | Sensitivity vs. stability |
+| `inference.imgsz` | Higher (960/1280) spots phones further away | More GPU memory, lower FPS |
+| `inference.object_conf` | Lower (~0.22) catches fainter phones | More false alarms |
+| `models.object_det` | Bigger model = better detection | Slower |
+| `inference.detect_every_n` | `1` = check every frame; `N` = check every Nth frame | Responsiveness vs. speed |
+| `inference.tiling.enabled` | Re-scans the frame in tiles to catch small/distant phones | Much slower; pair with a GPU |
+| `spatial.tau_presence` | How close a device must be to count | Lower = fewer false flags in a packed hall |
+| `temporal.alpha_gain` / `beta_decay` | How fast risk rises / falls | Sensitivity vs. stability |
 
-The shipped defaults favour **sensitivity** (imgsz 960, `yolo11m`, conf 0.22,
-every-frame). If FPS is too low, the quickest wins are: lower `imgsz` to 640,
-set `detect_every_n: 2`, or switch `object_det` back to `yolo11s.pt`.
+The defaults favour **catching things** over raw speed. If it's too slow, the quickest wins are: drop `imgsz` to 640, set `detect_every_n: 2`, or use the smaller `yolo11s.pt` model.
 
-**Find your bottleneck** (camera vs. GPU) before tuning blindly:
+Not sure if the camera or the GPU is your bottleneck? Run:
 
 ```bash
 python scripts/diagnose_perf.py --source 0
 ```
 
-> Good lighting matters more than any setting: a dark room both blurs small
-> phones and makes the webcam raise exposure time, which drops capture FPS
-> independently of the GPU.
+> Good lighting helps more than any setting — a dark room both hides small phones and slows the camera down.
 
 ---
 
 ## Evidence capture
 
-With `evidence.enabled: true` (default), during a run PYDAMON_ writes:
+When enabled (the default), PY-DAMON writes, during a run:
 
-- `data/events.db` — a SQLite row each time a student **enters** REVIEW or
-  CHEATING RISK (`ts, track_id, state, risk, clip_path`).
-- `data/clips/track<id>_<ms>.mp4` — a pre+post-roll clip when a student enters
-  CHEATING RISK (with a per-track cooldown so you get one clip per escalation).
+- `data/events.db` — a SQLite row each time a student **enters** REVIEW or CHEATING RISK.
+- `data/clips/…mp4` — a short before-and-after clip when a student enters CHEATING RISK (one per escalation).
 
-Both paths are git-ignored. Inspect the log with:
+Both folders are git-ignored. Peek at the log with:
 
 ```bash
 python -c "import sqlite3;print(*sqlite3.connect('data/events.db').execute('select ts,track_id,state,risk,clip_path from events').fetchall(),sep=chr(10))"
 ```
 
-Tunables under `evidence:` — `clip_pre_seconds`, `clip_post_seconds`,
-`clip_fps`, `clip_cooldown_seconds`, `db_path`, `clips_dir`.
+Clip length, cooldown, and paths are all tunable under `evidence:` in the config.
 
 ---
 
-## Fine-tuning the detector
+## Fine-tuning for your own room
 
-A stock COCO model misses small/distant phones in a real hall. The biggest
-accuracy win is fine-tuning the device detector on footage from **your own
-camera and room**. The scaffold for that lives in:
+A general-purpose model misses small, distant phones in a real hall. The single biggest accuracy gain is training the detector on footage from **your own camera and room**. The tools for that are included:
 
-- `config/finetune.yaml` — training tunables (base weights, epochs, `imgsz`,
-  batch, device), validated by `config_schema.TrainingConfig`.
-- `datasets/` — where your labelled dataset goes (`datasets/README.md` has the
-  expected layout and YOLO label format). Footage and labels are git-ignored.
-- `scripts/train.py` — runs the fine-tune and reports the resulting checkpoint.
+1. Record and label frames into `datasets/exam/…` (layout in [`datasets/README.md`](datasets/README.md)).
+2. Adjust `config/finetune.yaml` if needed.
+3. Train:
+   ```bash
+   python scripts/train.py
+   ```
 
-```bash
-# 1. Label frames into datasets/exam/{images,labels}/{train,val}/  (see datasets/README.md)
-# 2. Adjust config/finetune.yaml if needed
-python scripts/train.py
-```
-
-The script verifies the dataset layout first, then trains. When it finishes it
-prints the best checkpoint (`runs/finetune/exam/weights/best.pt`) and how to
-point `config/default.yaml` (`models.object_det`) at it for live use.
+It checks your dataset first, trains, then prints the new model file and how to point `config/default.yaml` at it for live use.
 
 ---
 
@@ -259,56 +223,48 @@ point `config/default.yaml` (`models.object_det`) at it for live use.
 
 ```
 pydamon/
-  analytics/    pure logic: contracts, spatial association, temporal scoring  (no cv2/IO)
-  vision/       YOLO detector + ByteTrack tracker + pose→track assembly
-  ingestion/    threaded StreamReader (drop-stale, reconnect)
-  ui/           OpenCV tactical HUD renderer
-  storage/      non-blocking SQLite event log + MP4 clip recorder
-  server/       FastAPI operator console (MJPEG + WebSocket + calibration)
+  analytics/    pure logic: scoring, device→student association   (no camera/IO code)
+  vision/       YOLO detector + ByteTrack tracker + pose assembly
+  ingestion/    threaded camera reader (drops stale frames, reconnects)
+  ui/           the on-screen HUD overlay
+  storage/      non-blocking event log + clip recorder
+  server/       the web operator console (video stream + live updates)
   pipeline.py   wires one per-frame step together
-  runtime.py    startup banner, graceful-error + calibration-export helpers
-  training.py   pure helpers for the fine-tuning workflow
-  main.py       CLI entry point + live loop
-config/default.yaml   all live-monitor tunables
-config/finetune.yaml  fine-tuning tunables
-web/index.html        the operator console UI
-datasets/             fine-tuning dataset layout + docs
-scripts/              perf diagnostic + fine-tune runner (train.py)
-tests/                headless unit tests
+  runtime.py    startup banner + friendly error / calibration helpers
+  training.py   fine-tuning helpers
+  main.py       command-line entry point + live loop
+config/           default.yaml (live settings) + finetune.yaml (training)
+web/              the operator console UI
+landing/          the PY-DAMON marketing website (Next.js)
+docs/             static landing page (GitHub Pages)
+datasets/         where fine-tuning footage + labels go
+scripts/          perf diagnostic + fine-tune runner
+tests/            headless unit tests
+packaging/        build a downloadable zip + Windows launcher
 ```
 
 ---
 
 ## Development
 
-The project gates on three checks (same ones the `proof` plugin runs):
+Before every change, the project must pass three checks:
 
 ```bash
-python -m ruff check .
-python -m mypy pydamon
-python -m pytest -q
+python -m ruff check .     # style / lint
+python -m mypy pydamon     # type checking
+python -m pytest -q        # tests
 ```
 
-Conventions: Python 3.11+ with full type annotations, PEP 8 (100-col), no magic
-numbers (every threshold in `config/default.yaml`), and `pydamon/analytics/*`
-stays pure (no OpenCV/IO) so tests run without a GPU or display.
+Conventions: Python 3.11+ with full type annotations, PEP 8 (100-column), no magic numbers (every threshold lives in the config), and `pydamon/analytics/*` stays free of camera/IO code so tests run without a GPU or display.
 
 ---
 
 ## Limitations & roadmap
 
-- A stock COCO detector on a webcam in a dim room will miss small, distant
-  phones. Robust hall-scale detection needs good lighting, a high-res camera, a
-  larger model at high `imgsz`, and a detector **fine-tuned on real exam
-  footage**. **Tiled inference** is now built in — set
-  `inference.tiling.enabled: true` to rerun device detection over overlapping
-  tiles of the full-resolution frame (it is off by default because it runs the
-  object model `rows*cols` times per frame). The **fine-tuning scaffold** is now
-  in place (`scripts/train.py`, `config/finetune.yaml`, `datasets/`) — see
-  [Fine-tuning the detector](#fine-tuning-the-detector); the remaining step is
-  collecting and labelling real exam footage to train on.
+- A general model on a webcam in a dim room **will miss** small, distant phones. Reliable hall-scale detection needs good lighting, a decent camera, a larger model at higher resolution, and — most of all — a detector **fine-tuned on real exam footage**.
+- **Tiled inference** (catches small devices) is built in but off by default, because it's slow.
+- The **fine-tuning tools** are ready; the remaining work is collecting and labelling real exam footage to train on.
 
 ---
 
-Built iteratively, one gate-green slice at a time, with a lint/type/test gate on
-every change.
+*Built iteratively, one reviewed slice at a time, with a lint / type / test gate on every change.*
